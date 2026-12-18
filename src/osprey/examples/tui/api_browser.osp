@@ -2,7 +2,7 @@
 //  Osprey TUI showcase: a colored, arrow-key-driven browser over a REAL HTTP
 //  API, written in the algebraic-effects style. Run it:
 //
-//      osprey src/osprey/examples/tui/api_browser.osp --run
+//      osprey src/osprey/examples/tui --run
 //
 //  Repo list:  Up/Down (or k/j) move   Enter browse files   q/Esc quit
 //  File tree:  Up/Down move   Enter open dir or view source   Esc go back
@@ -32,17 +32,9 @@
 //  [BUILTIN-TERM], fiberDone non-blocking probe, \e ANSI.
 // ============================================================================
 
+namespace terminal;
+
 // ---- effects: the complete vocabulary of side effects this program has ------
-effect Console {
-    /// Write `text` to the console the handler represents.
-    print: fn(string) -> Unit
-}
-effect Terminal {
-    /// Read one keypress, reporting failure as a `Result`.
-    readKey: fn() -> Result<string, string>
-    /// Enter raw mode when `enable` is non-zero, cooked mode otherwise.
-    raw: fn(int) -> Unit
-}
 effect Http {
     /// GET `url` as JSON, reporting transport failure as a `Result`.
     fetch: fn(string) -> Result<string, string>
@@ -53,17 +45,8 @@ effect Http {
 // Which GitHub account's public repositories to browse.
 fn githubUser() = "MelbourneDeveloper"
 
-// ---- ANSI color helpers (pure string wrappers) -----------------------------
-let cyan = 36
-let green = 32
-let yellow = 33
-let magenta = 35
-let bold = 1
-let dim = 2
-let invert = 7
-fn paint(code, text) = "\e[${toString(code)}m${text}\e[0m"
 
-fn rule() = paint(dim, "  ==================================================")
+fn rule() = TerminalUi::dim("  ==================================================")
 
 // ---- tiny integer helpers ---------------------------------------------------
 // UI counters explicitly keep their previous value on arithmetic overflow.
@@ -131,15 +114,15 @@ fn waveBar(i, width, pos, frame) = match i < width {
 // One full frame of the loader, addressed to a freshly-cleared screen.
 fn loaderFrame(frame) =
     "\e[?25l\e[2J\e[H\n\n\n\n" +
-    "          " + paint(bold, paint(cyan, "O S P R E Y")) + paint(dim, "  github browser") + "\n\n" +
-    "          " + comet(frame) + paint(bold, "   Talking to GitHub") + hue(frame) + dots(frame) + "\e[0m\n\n" +
+    "          " + TerminalUi::bold(TerminalUi::cyan("O S P R E Y")) + TerminalUi::dim("  github browser") + "\n\n" +
+    "          " + comet(frame) + TerminalUi::bold("   Talking to GitHub") + hue(frame) + dots(frame) + "\e[0m\n\n" +
     "       " + waveBar(0, waveWidth(), wavePos(frame), frame) + "\n\n" +
-    "          " + paint(dim, "live HTTPS  -  api.github.com  -  press q to quit")
+    "          " + TerminalUi::dim("live HTTPS  -  api.github.com  -  press q to quit")
 
 // ---- list rendering: each row is a string, the list folds via recursion -----
 fn rowLine(i, sel: int, nameP, starP, lang) = match i == sel {
     true  => selected(nameP + "* " + starP + lang)
-    false => "    " + paint(bold, nameP) + paint(yellow, "* " + starP) + paint(dim, lang)
+    false => "    " + TerminalUi::bold(nameP) + TerminalUi::yellow("* " + starP) + TerminalUi::dim(lang)
 }
 
 fn rowText(doc, i, sel) = rowLine(
@@ -159,13 +142,13 @@ fn rowsText(doc, sel, n) = rowFold(
 // Every full-screen paint starts by clearing and homing the cursor.
 fn clearTop() = "\e[?25l\e[2J\e[H\n  "
 
-fn selected(text) = "  " + paint(cyan, ">") + " " + paint(invert, " " + text + " ")
+fn selected(text) = "  " + TerminalUi::cyan(">") + " " + TerminalUi::invert(" " + text + " ")
 
 fn framed(top, title, body, help) =
-    top + title + "\n" + rule() + "\n\n" + body + "\n" + rule() + "\n" + paint(dim, help)
+    top + title + "\n" + rule() + "\n\n" + body + "\n" + rule() + "\n" + TerminalUi::dim(help)
 
 fn screenText(doc, sel, n) = framed("\n",
-    paint(bold, paint(cyan, "  OSPREY  -  GitHub Repos: ${githubUser()}  (live API)")),
+    TerminalUi::bold(TerminalUi::cyan("  OSPREY  -  GitHub Repos: ${githubUser()}  (live API)")),
     rowsText(doc: doc, sel: sel, n: n),
     "  up/down or j/k move    enter details    q quit")
 
@@ -185,7 +168,7 @@ fn treeRow(tree, i, sel) = {
     let measured = sizeText(t: t, s: entField(tree: tree, i: i, key: "size"))
     match i == sel {
         true  => selected(glyph + pad(s: measured, n: 12))
-        false => "    " + nameColor(t: t, s: glyph) + paint(dim, measured)
+        false => "    " + nameColor(t: t, s: glyph) + TerminalUi::dim(measured)
     }
 }
 
@@ -207,14 +190,14 @@ fn treeRows(tree, first, last, sel) = rowFold(
 fn treeScreen(view) = {
     let first = winStart(sel: view.sel, n: view.n)
     framed(clearTop(),
-        paint(bold, paint(cyan, "FILES  ")) + paint(green, view.repo) + paint(dim, "/" + view.path),
+        TerminalUi::bold(TerminalUi::cyan("FILES  ")) + TerminalUi::green(view.repo) + TerminalUi::dim("/" + view.path),
         treeRows(tree: view.tree, first: first, last: min(satAdd(first, 22), view.n), sel: view.sel),
         "  up/down move    enter open dir/file    esc back")
 }
 
 // The code viewer: the file's raw source, downloaded live, with a header.
 fn codeScreen(file, code) = framed(clearTop(),
-    paint(bold, paint(magenta, "CODE  ")) + paint(green, file) + paint(dim, "   (${length(code)} bytes, live raw)"),
+    TerminalUi::bold(TerminalUi::magenta("CODE  ")) + TerminalUi::green(file) + TerminalUi::dim("   (${length(code)} bytes, live raw)"),
     take(code, 2400) + "\n",
     "  press any key to go back")
 
@@ -231,11 +214,6 @@ fn moveDown(sel, n) = match sel < dec(n) {
 // ---- the UI: pure effect logic. No I/O primitives appear below. -------------
 fn drawScreen(doc, sel, n) !Console =
     perform Console.print("\e[?25l\e[2J\e[H" + screenText(doc: doc, sel: sel, n: n))
-
-fn endApp() ![Console, Terminal] = {
-    perform Terminal.raw(0)
-    perform Console.print("\e[?25h" + paint(green, "  Goodbye!"))
-}
 
 // ---- the file-system browser: navigate dirs, view source -------------------
 // Navigation depth lives in the call stack: descending into a directory calls
@@ -303,7 +281,7 @@ fn showCode(file, code) ![Console, Terminal] = {
 }
 
 fn waitMessage(msg) ![Console, Terminal] = {
-    perform Console.print(clearTop() + paint(magenta, msg))
+    perform Console.print(clearTop() + TerminalUi::magenta(msg))
     match perform Terminal.readKey() { _ => perform Console.print("") }
 }
 
@@ -312,12 +290,12 @@ fn uiLoop(doc, sel, n) ![Console, Terminal, Http, div] = {
     drawScreen(doc: doc, sel: sel, n: n)
     match perform Terminal.readKey() {
         Success { value } => handleKey(doc: doc, sel: sel, n: n, key: value)
-        Error { message: _ } => endApp()
+        Error { message: _ } => TerminalUi::finish("  Goodbye!")
     }
 }
 
 fn handleKey(doc, sel, n, key) ![Console, Terminal, Http, div] = match key {
-    "q" | "Esc" => endApp()
+    "q" | "Esc" => TerminalUi::finish("  Goodbye!")
     "Enter" => openRepo(doc: doc, sel: sel, n: n)
     _       => uiLoop(doc: doc, sel: nextSel(sel: sel, n: n, key: key), n: n)
 }
@@ -420,16 +398,16 @@ fn freeAfter(value, result: Result<string, string>) = {
 // `main` installs the handlers that discharge each effect into real I/O, then
 // runs the pure effect logic underneath them.
 fn main() = {
-    handle Console {
-        print line => print(line)
+    handle Http {
+        fetch path => fetchBody(path)
+        fetchRaw path => fetchRawBody(path)
     }
     handle Terminal {
         readKey => termReadKey()
         raw on => termRawMode(on)
     }
-    handle Http {
-        fetch path => fetchBody(path)
-        fetchRaw path => fetchRawBody(path)
+    handle Console {
+        print line => print(line)
     }
     app()
 }

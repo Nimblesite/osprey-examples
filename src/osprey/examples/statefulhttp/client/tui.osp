@@ -2,7 +2,7 @@
 //  Osprey TUI — a colored, keyboard-driven HTTP client for the stateful task
 //  server (src/osprey/examples/statefulhttp/server.osp). Start the server first, then:
 //
-//      osprey src/osprey/examples/statefulhttp/tui.osp --run
+//      osprey src/osprey/examples/statefulhttp/client --run
 //
 //  Keys:  j / k  move selection      a  add a task      r  refresh
 //         q / Esc  quit
@@ -15,6 +15,8 @@
 //  tail-calls the next frame. Swap the handlers in `main` and the same UI runs
 //  against a mock server with no change to the logic below.
 // ============================================================================
+
+namespace terminal;
 
 // ---- view state (handler-owned), the server, the terminal, the screen ------
 effect Model {
@@ -39,35 +41,16 @@ effect Net {
     /// Send `body` to the server as a new task.
     push: fn(string) -> Unit
 }
-effect Term {
-    /// Read one keypress, reporting failure as a `Result`.
-    readKey: fn() -> Result<string, string>
-    /// Enter raw mode when `enable` is non-zero, cooked mode otherwise.
-    raw: fn(int) -> Unit
-}
-effect Out {
-    /// Emit one rendered line to the terminal.
-    line: fn(string) -> Unit
-}
 effect Diag {
     /// Append one diagnostic line — every request lands in /tmp/osprey_tui.log.
     log: fn(string) -> Unit
 }
 
-// ---- ANSI helpers (pure) ----------------------------------------------------
-let cyan = 36
-let green = 32
-let yellow = 33
-let dim = 2
-let bold = 1
-let invert = 7
-fn paint(code, text) = "\e[${toString(code)}m${text}\e[0m"
-fn rule() = paint(dim, "  ------------------------------------------")
+fn rule() = TerminalUi::dim("  ------------------------------------------")
 
 // UI counters explicitly keep their previous value on arithmetic overflow.
 fn inc(x) = satAdd(x, 1)
 fn dec(x) = satSub(x, 1)
-fn shift(a, b) = satAdd(a, b)
 
 // ---- list helpers (the cached text is split into rows for rendering) --------
 fn rows(text) = match split(text, "\n") {
@@ -84,33 +67,33 @@ fn rowCount(text) = match length(text) {
 
 // Highlight the selected row by inverting its "#N " prefix (the server numbers
 // tasks from 1). Pure string rewriting — no list indexing.
-fn highlight(text, sel) = match replace(text, "#${toString(inc(sel))} ", paint(invert, " #${toString(inc(sel))} ")) {
+fn highlight(text, sel) = match replace(text, "#${toString(inc(sel))} ", TerminalUi::invert(" #${toString(inc(sel))} ")) {
     Success { value } => value
     Error { message: _ } => text
 }
 
 fn cursorLine(text, sel) = match rowCount(text) {
-    0 => paint(dim, "  (no tasks yet — press 'a' to add one)")
-    _ => paint(dim, "  cursor on task ") + paint(cyan, "#${toString(inc(sel))}") + paint(dim, " of ${toString(rowCount(text))}")
+    0 => TerminalUi::dim("  (no tasks yet — press 'a' to add one)")
+    _ => TerminalUi::dim("  cursor on task ") + TerminalUi::cyan("#${toString(inc(sel))}") + TerminalUi::dim(" of ${toString(rowCount(text))}")
 }
 
 // ---- the screen: a pure string built from the current model -----------------
 fn screen(text, sel, msg) =
     "\e[?25l\e[2J\e[H\n" +
-    paint(bold, paint(cyan, "  OSPREY task board")) + paint(dim, "   live @ http://127.0.0.1:8080") + "\n" +
+    TerminalUi::bold(TerminalUi::cyan("  OSPREY task board")) + TerminalUi::dim("   live @ http://127.0.0.1:8080") + "\n" +
     rule() + "\n\n" +
     highlight(text, sel) + "\n" +
     cursorLine(text, sel) + "\n" +
     rule() + "\n" +
-    paint(dim, "  j/k move    a add    r refresh    q quit") + "\n  " +
-    paint(yellow, msg)
+    TerminalUi::dim("  j/k move    a add    r refresh    q quit") + "\n  " +
+    TerminalUi::yellow(msg)
 
 // ---- selection movement (pure) ----------------------------------------------
 fn clamp(x, hi) = max(0, min(x, max(0, dec(hi))))
 
 // ---- the render / input loop (recursion stands in for a while-loop) ---------
-fn draw() ![Out, Model] =
-    perform Out.line(screen(perform Model.items(), perform Model.sel(), perform Model.flash()))
+fn draw() ![Console, Model] =
+    perform Console.print(screen(perform Model.items(), perform Model.sel(), perform Model.flash()))
 
 fn refresh() ![Net, Model] = {
     perform Model.setItems(perform Net.fetch())
@@ -124,21 +107,16 @@ fn addTask() ![Net, Model] = {
     perform Model.setFlash("added task from TUI #${toString(n)}")
 }
 
-fn endApp() ![Out, Term] = {
-    perform Term.raw(0)
-    perform Out.line("\e[?25h" + paint(green, "  goodbye!"))
-}
-
-fn loop() ![Out, Term, Net, Model, div] = {
+fn loop() ![Console, Terminal, Net, Model, div] = {
     draw()
-    match perform Term.readKey() {
+    match perform Terminal.readKey() {
         Success { value } => dispatch(value)
-        Error { message: _ } => endApp()
+        Error { message: _ } => TerminalUi::finish("  goodbye!")
     }
 }
 
-fn dispatch(key) ![Out, Term, Net, Model, div] = match key {
-    "q" | "Esc"   => endApp()
+fn dispatch(key) ![Console, Terminal, Net, Model, div] = match key {
+    "q" | "Esc"   => TerminalUi::finish("  goodbye!")
     "j" | "Down"  => step(1)
     "k" | "Up"    => step(dec(0))
     "r"     => continueAfter(refresh())
@@ -146,14 +124,14 @@ fn dispatch(key) ![Out, Term, Net, Model, div] = match key {
     _       => loop()
 }
 
-fn step(delta) ![Out, Term, Net, Model, div] = {
+fn step(delta) ![Console, Terminal, Net, Model, div] = {
     perform Model.moveSel(delta)
     loop()
 }
 
 // Run an effectful action, then re-enter the loop (sequences a Unit action
 // before the recursive call without a statement-level side effect in `match`).
-fn continueAfter(_done) ![Out, Term, Net, Model, div] = loop()
+fn continueAfter(_done) ![Console, Terminal, Net, Model, div] = loop()
 
 // ---- INTERPRETATION: the only place real I/O and client state live ---------
 fn diagFile() = "/tmp/osprey_tui.log"
@@ -214,7 +192,7 @@ fn main() = {
         items       => cache
         setItems s  => { cache = s }
         sel         => cursor
-        moveSel d   => { cursor = clamp(shift(cursor, d), rowCount(cache)) }
+        moveSel d   => { cursor = clamp(satAdd(cursor, d), rowCount(cache)) }
         flash       => status
         setFlash m  => { status = m }
         nextSeq     => {
@@ -226,15 +204,15 @@ fn main() = {
         fetch    => httpFetch()
         push t   => httpPush(t)
     }
-    handle Term {
-        readKey  => termReadKey()
-        raw on   => termRawMode(on)
-    }
-    handle Out {
-        line s   => print(s)
-    }
     perform Diag.log("=== osprey tui session — server ${baseUrl()} ===")
-    perform Term.raw(1)
+    handle Terminal {
+        readKey => termReadKey()
+        raw on => termRawMode(on)
+    }
+    handle Console {
+        print line => print(line)
+    }
+    perform Terminal.raw(1)
     perform Model.setItems(perform Net.fetch())
     loop()
 }

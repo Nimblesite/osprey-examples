@@ -1,0 +1,4 @@
+[project]
+name = "task-board"
+source_roots = [".", "../../terminal"]
+entry = "tui.osp"

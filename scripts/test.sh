@@ -67,7 +67,10 @@ profiling() { for p in busy words; do check "profiling $p.osp builds" builds "$e
 projects() {
     for m in gc arc; do check "four_flavors prints [$m]" prints "$examples/projects/four_flavors" "$examples/projects/four_flavors/expectedoutput" "$m"; done
 }
-statefulhttp() { for p in server tui; do check "statefulhttp $p.osp builds" builds "$examples/statefulhttp/$p.osp" gc; done; }
+statefulhttp() {
+    check "statefulhttp server builds" builds "$examples/statefulhttp/server.osp" gc
+    check "statefulhttp task board builds" builds "$examples/statefulhttp/client" gc
+}
 talon() {
     for m in gc arc; do check "talon backend suite [$m]" passes "$examples/talon/backend/test" "$m"; done
     check "talon backend builds" builds "$examples/talon/backend" gc
@@ -75,7 +78,7 @@ talon() {
 tensor_backends() {
     for p in generate train python/generate; do check "tensor_backends $p builds" "$osprey" "$examples/tensor_backends/$p" --check --warnings-as-errors --quiet; done
 }
-tui() { check "tui api_browser.osp builds" builds "$examples/tui/api_browser.osp" gc; }
+tui() { check "tui api_browser.osp builds" builds "$examples/tui" gc; }
 
 mkdir -p "$out"
 for example in "$@"; do

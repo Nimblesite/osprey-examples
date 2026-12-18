@@ -1,0 +1,28 @@
+namespace terminal;
+
+/// The terminal boundary used by the task board and the API browser.
+effect Terminal {
+    readKey: fn() -> Result<string, string>
+    raw: fn(int) -> Unit
+}
+
+effect Console {
+    print: fn(string) -> Unit
+}
+
+module TerminalUi {
+    export fn cyan(text) = paint(36, text)
+    export fn green(text) = paint(32, text)
+    export fn yellow(text) = paint(33, text)
+    export fn magenta(text) = paint(35, text)
+    export fn dim(text) = paint(2, text)
+    export fn bold(text) = paint(1, text)
+    export fn invert(text) = paint(7, text)
+    /// Restore the cursor and cooked mode before leaving either application.
+    export fn finish(message) ![Console, Terminal] = {
+        perform Terminal.raw(0)
+        perform Console.print("\e[?25h" + green(message))
+    }
+
+    fn paint(code, text) = "\e[${toString(code)}m${text}\e[0m"
+}

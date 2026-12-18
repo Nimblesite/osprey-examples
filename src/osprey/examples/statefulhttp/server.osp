@@ -3,7 +3,7 @@
 //  algebraic effects. Run it, then point the TUI client at it:
 //
 //      osprey src/osprey/examples/statefulhttp/server.osp --run      # terminal 1
-//      osprey src/osprey/examples/statefulhttp/tui.osp --run         # terminal 2
+//      osprey src/osprey/examples/statefulhttp/client --run         # terminal 2
 //
 //  The request handler is PURE: it only `perform`s. All mutable state lives in
 //  the effect handlers installed by `main`, one per architectural layer:

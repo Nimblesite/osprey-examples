@@ -5,7 +5,7 @@ Task server and terminal client using value effects for storage, metrics, persis
 | File | What it is |
 |------|------------|
 | [`server.osp`](server.osp) | A live HTTP task server. `Db` (application data), `Metrics` (server runtime) and `Persist` (on-disk snapshot) are three effects, each owning its mutable state in the handler installed for that layer. Routes request effects without choosing their implementation. |
-| [`tui.osp`](tui.osp)       | A colored, keyboard-driven HTTP **client** for the server. Its `Model` effect owns the client-side view state (cached list, cursor, flash, add-counter); every keystroke mutates it by `perform`ing. |
+| [`tui.osp`](client/tui.osp)       | A colored, keyboard-driven HTTP **client** for the server. Its `Model` effect owns the client-side view state (cached list, cursor, flash, add-counter); every keystroke mutates it by `perform`ing. |
 
 A self-contained, deterministic version (server + scripted client in one
 process, exercised by CI) lives at
@@ -15,7 +15,7 @@ process, exercised by CI) lives at
 
 ```bash
 osprey src/osprey/examples/statefulhttp/server.osp --run    # terminal 1
-osprey src/osprey/examples/statefulhttp/tui.osp --run        # terminal 2
+osprey src/osprey/examples/statefulhttp/client --run        # terminal 2
 ```
 
 TUI keys: `j`/`k` move · `a` add a task · `r` refresh · `q` quit.
