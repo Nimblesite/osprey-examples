@@ -69,65 +69,74 @@ module Api
                 perform Audit.log "account #${id} opened for ${name}"
                 json 201 (Accounts::json (load id))
 
+    // The request behind every money movement: the account it moves from or
+    // lands on, the amount and its note.
+    type Movement =
+        account : int
+        cents : int
+        note : string
+
+    movement body account = Movement(account = num body account, cents = num body "cents", note = field body "note")
+
+    amount m = Money::show (Money::fromCents m.cents)
+
+    // The refusals every money route shares, checked in order — a non-positive
+    // amount, then an account failing `known ()`: its reason, or a `Success` carrying nothing.
+    admitted : (Movement, (Unit -> bool)) -> Result<int, string> ! e
+    admitted (m, known) = match Accounts::movable m.cents
+        false => Error(message = nonPositive)
+        true => match known ()
+            false => Error(message = missingAccount)
+            true => Success(value = 0)
+
+    // Audit a landed movement before reading the account for the response.
+    landedAccount line id =
+        perform Audit.log line
+        json 200 (Accounts::json (load id))
+
     onDeposit : string -> HttpResponse ! [Ledger::Store, Audit]
     onDeposit body =
-        id = num body "account"
-        cents = num body "cents"
-        note = field body "note"
-        match Accounts::movable cents
-            false => reject "deposit to account #${id}" nonPositive
-            true => match validAccount id
-                false => reject "deposit to account #${id}" missingAccount
-                true =>
-                    _balance = perform Ledger::Store.credit id cents note
-                    perform Audit.log "deposit ${Money::show (Money::fromCents cents)} -> account #${id} (${note})"
-                    json 200 (Accounts::json (load id))
+        m = movement body "account"
+        match admitted (m, \() => validAccount m.account)
+            Error why => reject "deposit to account #${m.account}" why
+            Success _ => deposited m
+
+    // A credit is never refused: audit it and answer with the account as it stands.
+    deposited m =
+        _balance = perform Ledger::Store.credit m.account m.cents m.note
+        landedAccount "deposit ${amount m} -> account #${m.account} (${m.note})" m.account
 
     onWithdraw : string -> HttpResponse ! [Ledger::Store, Audit]
     onWithdraw body =
-        id = num body "account"
-        cents = num body "cents"
-        note = field body "note"
-        match Accounts::movable cents
-            false => reject "withdraw from account #${id}" nonPositive
-            true => match validAccount id
-                false => reject "withdraw from account #${id}" missingAccount
-                true =>
-                    attempt = perform Ledger::Store.debit id cents note
-                    match attempt
-                        Landed _ =>
-                            perform Audit.log "withdraw ${Money::show (Money::fromCents cents)} from account #${id} (${note})"
-                            json 200 (Accounts::json (load id))
-                        Refused why =>
-                            perform Audit.log "withdraw ${Money::show (Money::fromCents cents)} from account #${id} REFUSED (${why})"
-                            refuse why
+        m = movement body "account"
+        match admitted (m, \() => validAccount m.account)
+            Error why => reject "withdraw from account #${m.account}" why
+            Success _ => withdrawn m
 
-    // A transfer delegates one atomic domain operation to the storage
-    // capability after validating the public request at the API boundary.
-    transferReply : int -> int -> int -> string -> Outcome -> HttpResponse ! [Ledger::Store, Audit]
-    transferReply from to cents note attempt = match attempt
-        Refused why =>
-            perform Audit.log "transfer ${Money::show (Money::fromCents cents)} account #${from} -> account #${to} REFUSED (${why})"
-            refuse why
-        Landed _ =>
-            perform Audit.log "transfer ${Money::show (Money::fromCents cents)} account #${from} -> account #${to} (${note})"
-            json 200 (Json::arr (Accounts::json (load from) + "," + Accounts::json (load to)))
+    // A debit the storage refuses is audited and answered as the 422 it earned.
+    withdrawn m = match perform Ledger::Store.debit m.account m.cents m.note
+        Landed _ => landedAccount "withdraw ${amount m} from account #${m.account} (${m.note})" m.account
+        Refused why => reject "withdraw ${amount m} from account #${m.account}" why
 
+    // A transfer moves between two distinct accounts and delegates one atomic
+    // domain operation to the storage capability.
     onTransfer : string -> HttpResponse ! [Ledger::Store, Audit]
     onTransfer body =
-        from = num body "from"
+        m = movement body "from"
         to = num body "to"
-        cents = num body "cents"
-        note = field body "note"
-        match Accounts::movable cents
-            false => reject "transfer account #${from} -> account #${to}" nonPositive
-            true => match validAccount from && validAccount to
-                false => reject "transfer account #${from} -> account #${to}" missingAccount
-                true => match from == to
-                    true => reject "transfer account #${from} -> account #${to}" "accounts must be different"
-                    false =>
-                        attempt = perform Ledger::Store.transfer from to cents note
-                        transferReply from to cents note attempt
+        match admitted (m, \() => validAccount m.account && validAccount to)
+            Error why => reject "transfer account #${m.account} -> account #${to}" why
+            Success _ => match m.account == to
+                true => reject "transfer account #${m.account} -> account #${to}" "accounts must be different"
+                false => transferReply m to (perform Ledger::Store.transfer m.account to m.cents m.note)
+
+    // A landed transfer answers with both accounts; a refusal is audited and passed on.
+    transferReply : Movement -> int -> Outcome -> HttpResponse ! [Ledger::Store, Audit]
+    transferReply m to attempt = match attempt
+        Refused why => reject "transfer ${amount m} account #${m.account} -> account #${to}" why
+        Landed _ =>
+            perform Audit.log "transfer ${amount m} account #${m.account} -> account #${to} (${m.note})"
+            json 200 (Json::arr (Accounts::json (load m.account) + "," + Accounts::json (load to)))
 
     // The canonical JSON views, exported on their own so the web layer can
     // consume the API in-process without unwrapping HTTP envelopes.
