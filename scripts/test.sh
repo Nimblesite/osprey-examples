@@ -5,6 +5,8 @@
 # Usage: scripts/test.sh COMPILER [example...]. With no example, every one runs. Prints "<n> checks, 0 failed".
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
+build_only=false
+if [ "${1:-}" = --build ]; then build_only=true; shift; fi
 osprey=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 shift
 examples=$here/src/osprey/examples
@@ -26,6 +28,7 @@ builds() { "$osprey" "$1" --compile --warnings-as-errors --quiet --memory="$2" -
 
 # A program or project prints its golden byte for byte.
 prints() {
+    if "$build_only"; then builds "$1" "$3"; return; fi
     local got
     got=$("$osprey" "$1" --run --quiet --memory="$3") || return 1
     diff <(printf '%s\n' "$got") <(cat "$2")
@@ -33,6 +36,7 @@ prints() {
 
 # An `osprey test` suite passes, and runs at least one test.
 passes() {
+    if "$build_only"; then "$osprey" "$1" --check --warnings-as-errors --quiet --memory="$2"; return; fi
     local report
     report=$(cd "$1" && "$osprey" test . --memory="$2") || { printf '%s\n' "$report"; return 1; }
     grep -E '^# tests=([1-9][0-9]*) passed=\1 failed=0 skipped=0$' <<<"$report" || { printf '%s\n' "$report"; return 1; }
@@ -44,7 +48,7 @@ cleanarch_todo() { for m in gc arc; do check "cleanarch_todo suite [$m]" passes 
 cms_journey() { CMS_EDITOR_DIR="$examples/cms/tests/editor-shell" OSPREY="$osprey" node "$examples/cms/tests/e2e.mjs"; }
 cms() {
     for m in gc arc; do check "cms builds [$m]" builds "$examples/cms" "$m"; done
-    check "cms API journey [gc, arc]" cms_journey
+    if ! "$build_only"; then check "cms API journey [gc, arc]" cms_journey; fi
 }
 graphics() {
     for scene in character kali opal; do check "graphics $scene builds" "$osprey" "$examples/graphics/$scene" --check --warnings-as-errors --quiet; done
