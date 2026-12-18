@@ -6,9 +6,23 @@ An example teaches one lesson or shows something no other example does, and its 
 
 ## Checks — [EXAMPLES-SUITE]
 
-`scripts/test.sh COMPILER [example...]` runs one function per example folder, named after it. Each program or project builds to a native binary with warnings as errors (`--compile --warnings-as-errors`) under GC and ARC, or is checked for its target where it needs a host (`--check`: the graphics scenes, the iPhone app, the tensor backends); each golden (`*.expectedoutput`, `expectedoutput`) matches the program's output byte for byte under GC and ARC; each `osprey test` suite reports `# tests=N passed=N failed=0 skipped=0` with N above zero. The last line is `<n> checks, <m> failed` and the script fails unless m is 0. `make lint` fails an example folder with no function or no README.
+`scripts/test.sh COMPILER [example...]` runs one function per example folder, named after it. Each program or project builds to a native binary with warnings as errors (`--compile --warnings-as-errors`) under GC and ARC, or is checked for its target where it needs a host (`--check`: the graphics scenes under GC and ARC, and the iPhone app for `macos`, `ios-sim` and `ios` under ARC); each golden (`*.expectedoutput`, `expectedoutput`) matches the program's output byte for byte under GC and ARC; each `osprey test` suite reports `# tests=N passed=N failed=0 skipped=0` with N above zero; and each server E2E journey (`cms` API journey and `statefulhttp` live HTTP journey) passes under GC and ARC. `scripts/test.sh --build` compiles binaries and pre-builds test suites into `target/test-cache/`; `scripts/test.sh --run-cached` executes against those cached artifacts without recompiling. The last line is `<n> checks, <m> failed` and the script fails unless m is 0. `make lint` fails an example folder with no function or no README.
 
-The AST map ([AST-COMPARE-MAP], its [README](../../src/osprey/examples/ast_map/README.md)) is checked by running it: every node of the five models is filed under exactly one concept, and every probe compiles as `concepts.txt` says. It reads Osprey's `ast.td` at the released tag in `scripts/osprey-version`.
+The AST map ([AST-COMPARE-MAP], its [README](../../src/osprey/examples/ast_map/README.md)) is checked by compiling and running `ast-map.py` under GC and ARC with the default heap: every node of the five models is filed under exactly one concept, and every probe compiles as `concepts.txt` says. It reads Osprey's `ast.td` at the released tag in `scripts/osprey-version`.
+
+## Three-phase CI — [CI-PHASES]
+
+`.github/workflows/ci.yml` keeps three non-overlapping phases, enforced by `scripts/ci-phases.py`:
+
+1. **Build, analyze and cache:** `lint`, `security` and `build` (Linux and macOS) run in parallel with no tests. `build` compiles every native binary, pre-builds test suites with coverage instrumentation, and uploads them as run artifacts.
+2. **Parallel tests with coverage:** `test` fans out across Linux and macOS shards (`suites`, `programs`, `apps`), downloading Phase 1's build artifacts without recompiling. Each job stays within a 15-minute timeout so the full pipeline finishes well within 5–20 minutes.
+3. **Coverage gate:** `coverage` reads only the uploaded coverage JSON reports and enforces `coverage-thresholds.json` via `scripts/coverage.mjs`.
+
+Then `CI` requires every job.
+
+## Coverage gate — [EXAMPLES-COVERAGE]
+
+`coverage-thresholds.json` is the single source of truth for minimum line coverage of every tested example project (`cleanarch_todo` and `talon/backend`). Thresholds only ratchet up. `scripts/coverage.mjs` merges all `osprey test --coverage-json` reports and fails on any project below its threshold or any missing report.
 
 ## Released tools only — [REPO-SPLIT]
 
@@ -24,4 +38,4 @@ The repository-wide Deslop cap lives in `.deslop.toml` and can only decrease. Sh
 
 ## The canary in osprey — [EXAMPLES-CANARY]
 
-osprey's CI checks out this repository's `main` and runs `scripts/test.sh` with its own compiler and `OSPREY_AST` set to its own `ast.td`, so a compiler change that breaks an example, or an AST change the map does not file, is caught before it merges. The paths here match osprey's (`src/osprey/examples/<name>`), so osprey lays these files back over its checkout for its own tests that read them (the compiler, formatter and language server use Talon Bank's server and the graphics scenes as fixtures), and Osprey Native lays its Talon app and CMS editor beside them. A change in osprey that turns the canary red is fixed here on `main` first.
+osprey's CI checks out this repository's `main` and runs `make setup COMPILER=...` and `scripts/test.sh` with its own compiler and `OSPREY_AST` set to its own `ast.td`, so a compiler change that breaks an example, or an AST change the map does not file, is caught before it merges. The paths here match osprey's (`src/osprey/examples/<name>`), so osprey lays these files back over its checkout for its own tests that read them (the compiler, formatter and language server use Talon Bank's server and the graphics scenes as fixtures), and Osprey Native lays its Talon app and CMS editor beside them. A change in osprey that turns the canary red is fixed here on `main` first.

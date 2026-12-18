@@ -11,7 +11,13 @@
     "has_issues": true,
     "has_wiki": false,
     "has_projects": false,
-    "has_discussions": true
+    "has_discussions": true,
+    "security_and_analysis": {
+      "dependabot_security_updates": { "status": "enabled" },
+      "secret_scanning": { "status": "enabled" },
+      "secret_scanning_push_protection": { "status": "enabled" }
+    },
+    "private_vulnerability_reporting": true
   },
   "ruleset": {
     "name": "Protect main",

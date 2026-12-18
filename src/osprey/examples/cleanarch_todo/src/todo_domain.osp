@@ -35,7 +35,7 @@ module TodoDomain {
         fold(range(from, to), [], fn(kept, index) =>
             match listGet(rows, index) {
                 Success { value } => listAppend(kept, value)
-                Error _ => kept
+                Error { message: _ } => kept
             })
     }
 

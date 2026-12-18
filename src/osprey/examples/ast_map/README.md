@@ -55,7 +55,7 @@ Nodes and lines per feature (lines of each `.td`, so the five are counted the sa
 | Literals and names | 9 / 14 | 8 / 31 | 28 / 131 | 17 / 89 | 15 / 45 |
 | Operators | 2 / 10 | 8 / 55 | 16 / 109 | 19 / 100 | 13 / 65 |
 | Collections and data literals | 9 / 28 | 14 / 59 | 15 / 70 | 40 / 156 | 11 / 54 |
-| Functions | 7 / 42 | 9 / 45 | 10 / 81 | 23 / 112 | 21 / 116 |
+| Functions | 6 / 38 | 9 / 45 | 10 / 81 | 23 / 112 | 21 / 116 |
 | Control flow | 2 / 10 | 8 / 28 | 17 / 70 | 18 / 88 | 15 / 58 |
 | Pattern matching | 11 / 31 | 11 / 41 | 11 / 49 | 32 / 136 | 27 / 120 |
 | Bindings and mutation | 2 / 13 | 7 / 29 | 5 / 22 | 6 / 38 | 11 / 68 |
@@ -117,7 +117,7 @@ These came from the real compilers, not from reading the definitions:
 <!-- stats:begin -->
 | AST | type | union | union variants | alias | lines | fields | Option fields | List fields |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Osprey | 25 | 16 | 88 | 1 | 440 | 261 | 27% | 21% |
+| Osprey | 25 | 16 | 87 | 1 | 436 | 259 | 27% | 22% |
 | Python | 8 | 12 | 106 | 1 | 416 | 198 | 22% | 37% |
 | TypeScript | 209 | 160 | 766 | 9 | 2138 | 1309 | 20% | 6% |
 | C# | 250 | 89 | 541 | 1 | 1823 | 896 | 20% | 18% |

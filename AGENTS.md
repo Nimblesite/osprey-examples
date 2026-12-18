@@ -4,15 +4,15 @@
 
 ## 🎯 What this repository promises
 - 🏆 **Every example earns its place.** It teaches one lesson or shows something no other example does; its README says which. ❌ smoke tests, near-duplicates or demos nobody would show a colleague: delete them
-- 🧪 **Every example is checked.** `scripts/test.sh` builds each with warnings as errors under GC and ARC, compares each golden byte for byte and runs each suite ([EXAMPLES-SUITE]). An example with no check is not finished
-- 🐤 **Osprey runs the same checks as a canary** against its own compiler before a change merges ([EXAMPLES-CANARY]). Keep `scripts/test.sh COMPILER [example...]` and its last line, `<n> checks, 0 failed`, stable
+- 🧪 **Every example is checked.** `scripts/test.sh` builds each with warnings as errors under GC and ARC, compares each golden byte for byte, runs every suite with coverage and runs every E2E journey ([EXAMPLES-SUITE]). An example with no check is not finished
+- 🐤 **Osprey runs the same checks as a canary** against its own compiler before a change merges ([EXAMPLES-CANARY]). Keep `make setup`, `scripts/test.sh COMPILER [example...]` and its last line, `<n> checks, 0 failed`, stable
 
 ## 🏗️ Workspace
 - 📍 Released Osprey only: the compiler at `scripts/osprey-version`, `@osprey/express` and `@osprey/json` from the registry (`scripts/packages/osprey.lock`), laid into gitignored folders. ❌ read or copy an osprey checkout; the AST map reads osprey's `ast.td` at the released tag
 - 🧭 Paths match osprey's (`src/osprey/examples/<name>`), so Osprey Native lays its Talon app and CMS editor beside them and osprey lays these back for the tests that read them
-- 🎯 Public targets are `make build`, `make test`, `make ci` and `make lint`. Use `ONLY="handlers talon"` to narrow a build or test. Maintainer targets start with `_`.
+- 🎯 Standard public targets are `make setup`, `make build`, `make test`, `make lint`, `make ci` and `make clean`. Use `ONLY="handlers talon"` to narrow a build or test. Maintainer targets start with `_`.
 - 🐛 A compiler or runtime bug → an issue on [osprey](https://github.com/Nimblesite/osprey/issues) with a repro. ❌ work around it silently
-- 🧾 Specs and plans: `docs/`. Cite IDs (`[EXAMPLES-SUITE]`). Language and runtime specs stay in osprey
+- 🧾 Specs and plans: `docs/`. Cite IDs (`[EXAMPLES-SUITE]`, `[CI-PHASES]`, `[EXAMPLES-COVERAGE]`). Language and runtime specs stay in osprey
 - 🚫📦 No build output in git ([REPO-NO-ARTIFACTS]). Media in Git LFS, without hooks: after `git push`, run `git lfs push origin <branch>`
 
 ## 🔒 Safety
@@ -20,18 +20,21 @@
 - 🛑 Osprey never panics, aborts or exits: every failure is `Result` or a handled effect ([FAILURE-EXPLICIT])
 - 🟥 Any compiler warning fails CI. ❌ silence one
 
-## 🧪 Tests
+## 🧪 Tests & CI
 - ✅ Many inputs, many assertions, end to end. Test before fix. ❌ weaken, skip or delete a check
-- 🚦 CI = lint → every check on Linux and macOS → one required `CI` check. ❌ weaken a gate or timeout
+- 🚦 Three CI phases, never mixed ([CI-PHASES], enforced by `scripts/ci-phases.py`): (1) `lint` + `security` + `build` (cached artifacts, no tests) → (2) parallel `test` shards on the cached Phase 1 build with coverage, ≤ 15 min each → (3) `coverage` threshold gate (`coverage-thresholds.json`) → one required `CI` check, ≤ 20 min total. ❌ weaken a gate or timeout
+- 📊 Coverage thresholds in `coverage-thresholds.json` only ratchet up ([EXAMPLES-COVERAGE])
 
 ## ✍️ Code
-- 🐛 Duplication and dead code are bugs ([deslop](https://deslop.live/docs/for-ai/))
+- 🐛 Duplication and dead code are bugs ([deslop](https://deslop.live/docs/for-ai/)): check `find-similar` before authoring, `rescan` + `top-offenders` after editing, and ratchet `.deslop.toml` down ([REPO-DUPLICATION])
 - 📏 Files < 500 LOC, functions < 20 LOC. Pure functions, immutable types
 - 🚫 Standalone Python and TypeScript source are banned, including inline scripts. Use Osprey's Python or TypeScript flavor for those scripts ([REPO-OSPREY-FLAVORS]). Use shell for tool orchestration.
 - 📦 Minimize dependencies
 
 ## 🤝 Workflow
+- 🤖 Act autonomously; do not pause to ask questions. Auto-memory is off (`.claude/settings.local.json`) — all durable rules live here and in `docs/`
 - 🔒 [Repository settings](.github/repository-settings.json) record the AgentPMO GitHub settings. The default branch requires an up-to-date pull request and the `CI` check.
-- 🏷️ TMC names = repo + harness + number (`OspreyExamplesClaude1`)
-- 🚢 Only the holder of the TMC lock `branch:<name>` pushes. ❌ subagents, linked worktrees, git hooks
+- 🌿 Work on one feature branch at a time. Never push directly to `main`. Own opened PRs until green and merged.
+- 🏷️ TMC names = repo + harness + number (`OspreyExamplesAntigravity1`)
+- 🚢 Only the holder of the TMC lock `branch:<name>` pushes. ❌ linked worktrees, git hooks
 - 🙅 Never commit as co-author

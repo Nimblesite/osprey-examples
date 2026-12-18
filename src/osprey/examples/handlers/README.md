@@ -109,7 +109,7 @@ static handler captures under default, GC and ARC memory modes.
 
 ## Try an open-row callback prototype
 
-After `cargo build --release --manifest-path src/toolchain/Cargo.toml -p osprey-cli`, run the [Default](open-rows.osp),
+Run the [Default](open-rows.osp),
 [ML](open-rows.ospml) and [Koka](open-rows.kk) versions:
 
 ```sh
