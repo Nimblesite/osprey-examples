@@ -12,7 +12,8 @@ if [[ -n "$mode" && "$mode" != --smoke ]]; then
 fi
 if [[ ${OSPREY_IOS_SKIP_BUILD:-0} != 1 ]]; then "$script_dir/build.sh" ios-sim; fi
 
-device=$("$script_dir/../../../../scripts/mobile/ios-simulator.sh")
+# osprey's simulator picker: OSPREY_REPO names an osprey checkout (its canary passes its own).
+device=$("${OSPREY_REPO:?set OSPREY_REPO to an osprey checkout}/scripts/mobile/ios-simulator.sh")
 bundle_id=${OSPREY_IOS_BUNDLE_ID:-org.ospreylang.OspreyCounter}
 xcrun simctl install "$device" "$example_dir/build/ios-sim/products/$scheme.app"
 

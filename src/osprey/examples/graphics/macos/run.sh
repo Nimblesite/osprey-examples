@@ -3,6 +3,7 @@
 # the Swift Metal host and run it until its window closes:
 #   run.sh [kali|opal|character]          build and run one scene
 #   run.sh --build [kali|opal|character]  build only
+# OSPREY_REPO names the osprey checkout whose scripts/mobile/macos-host.sh links the host.
 # OSPREY_GFX_FRAMES=<n> ends the scene after n frames. OSPREY_MACOS_SKIP_BUILD=1
 # reuses the existing build.
 set -euo pipefail
@@ -15,7 +16,7 @@ if [[ ${1:-} == --build ]]; then build_only=1; shift; fi
 scene=${1:-kali}
 host="$macos_dir/build/$scene/osprey-$scene"
 if [[ ${OSPREY_MACOS_SKIP_BUILD:-0} != 1 ]]; then
-    bash "$repo_dir/scripts/mobile/macos-host.sh" "$graphics_dir/$scene" "$macos_dir" "$host" --entry-only \
+    bash "${OSPREY_REPO:?set OSPREY_REPO to an osprey checkout}/scripts/mobile/macos-host.sh" "$graphics_dir/$scene" "$macos_dir" "$host" --entry-only \
         -- -I "$graphics_dir" -framework AppKit -framework Metal -framework QuartzCore >&2
 fi
 [[ $build_only == 1 ]] && exit 0

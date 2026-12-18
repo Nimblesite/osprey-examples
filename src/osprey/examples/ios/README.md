@@ -1,5 +1,7 @@
 # Osprey on iPhone
 
+> The host builds and runs below use osprey's Apple and Windows build scripts, so they run from an [osprey](https://github.com/Nimblesite/osprey) checkout: its `make` targets clone this repository into `target/downstream/osprey-examples` and pass `OSPREY_REPO`. `make test` here checks the Osprey side of each with the released compiler.
+
 A SwiftUI counter with Osprey application logic and an algebraic effect for host logging. Osprey decides how the counter changes and formats messages. A callable `HostLog` handler forwards messages to Swift through the generated C interface.
 
 The policy in [`app.osp`](app.osp) is an ordinary handler value:

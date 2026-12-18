@@ -1,5 +1,7 @@
 # Osprey graphics examples
 
+> The host builds and runs below use osprey's Apple and Windows build scripts, so they run from an [osprey](https://github.com/Nimblesite/osprey) checkout: its `make` targets clone this repository into `target/downstream/osprey-examples` and pass `OSPREY_REPO`. `make test` here checks the Osprey side of each with the released compiler.
+
 Three real-time scenes — `kali`, `opal`, `character` — where Osprey runs the
 scene and the GPU is the rasteriser. Osprey opens the window, reads the clock,
 and recomputes the scene every frame in its own fixed-point arithmetic; a
