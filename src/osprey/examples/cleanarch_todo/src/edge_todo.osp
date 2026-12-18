@@ -31,12 +31,12 @@ module EdgeTodo {
             list: NewList { title: Doc::text(doc, "title"), colour: Doc::text(doc, "colour") }
         }, 201, "/api/TodoLists")
         [_, "api", "TodoLists", "purge"] => routeTo(PurgeTodoLists, 200, "")
-        ["PUT", "api", "TodoLists", id] => byId(id, Doc::number(doc, "id"), UpdateList { edit: ListEdit {
-            id: Doc::number(doc, "id"),
+        ["PUT", "api", "TodoLists", id] => byId(id, payloadId(doc), fn(number) => UpdateList { edit: ListEdit {
+            id: number,
             title: Doc::text(doc, "title"),
             colour: Doc::text(doc, "colour")
         } })
-        ["DELETE", "api", "TodoLists", id] => byId(id, parseInt(id) ?: 0, DeleteList { id: parseInt(id) ?: 0 })
+        ["DELETE", "api", "TodoLists", id] => byId(id, fn(_number) => true, fn(number) => DeleteList { id: number })
         ["GET", "api", "TodoItems"] => routeTo(ItemsWithPagination {
             query: ItemQuery {
                 listId: asked(query, "listId", 0),
@@ -47,31 +47,33 @@ module EdgeTodo {
         ["POST", "api", "TodoItems"] => routeTo(CreateItem {
             item: NewItem { listId: Doc::number(doc, "listId"), title: Doc::text(doc, "title") }
         }, 201, "/api/TodoItems")
-        ["PUT", "api", "TodoItems", id] => byId(id, Doc::number(doc, "id"), UpdateItem { edit: ItemEdit {
-            id: Doc::number(doc, "id"),
+        ["PUT", "api", "TodoItems", id] => byId(id, payloadId(doc), fn(number) => UpdateItem { edit: ItemEdit {
+            id: number,
             title: Doc::text(doc, "title"),
             done: Doc::flag(doc, "done")
         } })
-        ["PATCH", "api", "TodoItems", "UpdateDetail", id] => byId(id, Doc::number(doc, "id"), UpdateItemDetail {
+        ["PATCH", "api", "TodoItems", "UpdateDetail", id] => byId(id, payloadId(doc), fn(number) => UpdateItemDetail {
             detail: ItemDetail {
-                id: Doc::number(doc, "id"),
+                id: number,
                 listId: Doc::number(doc, "listId"),
                 priority: Doc::number(doc, "priority"),
                 note: Doc::text(doc, "note")
             }
         })
-        ["DELETE", "api", "TodoItems", id] => byId(id, parseInt(id) ?: 0, DeleteItem { id: parseInt(id) ?: 0 })
+        ["DELETE", "api", "TodoItems", id] => byId(id, fn(_number) => true, fn(number) => DeleteItem { id: number })
         [_, "api", "TodoLists" | "TodoItems"] => Refuse { status: 405, why: "method not allowed" }
         _ => Refuse { status: 404, why: "no such route" }
     }
 
     fn routeTo(request, status, location) = Ask { request: request, status: status, location: location }
 
-    /// `request` with a 204, when url segment `id` is the number `expected`.
-    fn byId(id, expected, request) = match parseInt(id) {
+    fn payloadId(doc) = fn(number) => number == Doc::number(doc, "id")
+
+    /// A 204 for a numeric route id that agrees with the payload, when present.
+    fn byId(id, accepts, request) = match parseInt(id) {
         Error { message: message } => Refuse { status: 400, why: message }
-        Success { value: found } => match found == expected {
-            true => routeTo(request, 204, "")
+        Success { value: found } => match accepts(found) {
+            true => routeTo(request(found), 204, "")
             false => Refuse { status: 400, why: "the id in the url must match the id in the payload" }
         }
     }
@@ -88,10 +90,8 @@ module EdgeTodo {
         Updated => ""
         Purged { count } => "{\"purged\":${toString(count)}}"
         TodosView { priorities, colours, lists } => Doc::write(JsonObject([
-            JsonMember("priorities", JsonArray(mapList(priorities, fn(entry) =>
-                JsonObject([Doc::num("id", entry.id), Doc::str("name", entry.name)])))),
-            JsonMember("colours", JsonArray(mapList(colours, fn(choice) =>
-                JsonObject([Doc::str("code", choice.code), Doc::str("name", choice.name)])))),
+            objects("priorities", priorities, fn(entry) => [Doc::num("id", entry.id), Doc::str("name", entry.name)]),
+            objects("colours", colours, fn(choice) => [Doc::str("code", choice.code), Doc::str("name", choice.name)]),
             JsonMember("lists", JsonArray(mapList(lists, fn(list) => JsonObject([
                 Doc::num("id", list.id),
                 Doc::str("title", list.title),
@@ -106,6 +106,9 @@ module EdgeTodo {
             Doc::bit("hasNextPage", hasNext)
         ]))
     }
+
+    fn objects(key, entries, members) = JsonMember(key, JsonArray(mapList(entries, fn(entry) =>
+        JsonObject(members(entry)))))
 
     /// One TodoItemDto.
     fn itemJson(item) = JsonObject([

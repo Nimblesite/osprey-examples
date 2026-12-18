@@ -57,10 +57,7 @@ module TodoLists {
     }
 
     /// The list, or the NotFound fault: the request ends there.
-    fn found(id) = match filterList(perform Store.lists(), fn(list) => list.id == id) {
-        [list] => list
-        _ => perform Fail.noList(id)
-    }
+    fn found(id) = TodoDomain::required(perform Store.lists(), id, fn(missing) => perform Fail.noList(missing))
 
     fn listViews(lists, items) = mapList(lists, fn(list) => ListView {
         id: list.id,

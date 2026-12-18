@@ -79,14 +79,10 @@ module TodoProbe {
     fn shaped(query, number, size) = ItemQuery { listId: query.listId, pageNumber: number, pageSize: size }
 
     fn retitled(request, fix) = match request {
-        CreateList { list } => CreateList { list: NewList { title: fixed(fix, list.title), colour: list.colour } }
-        UpdateList { edit } => UpdateList { edit: ListEdit {
-            id: edit.id,
-            title: fixed(fix, edit.title),
-            colour: edit.colour
-        } }
-        CreateItem { item: fresh } => CreateItem { item: NewItem { listId: fresh.listId, title: fixed(fix, fresh.title) } }
-        UpdateItem { edit } => UpdateItem { edit: ItemEdit { id: edit.id, title: fixed(fix, edit.title), done: edit.done } }
+        CreateList { list } => CreateList { list: list { title: fixed(fix, list.title) } }
+        UpdateList { edit } => UpdateList { edit: edit { title: fixed(fix, edit.title) } }
+        CreateItem { item } => CreateItem { item: item { title: fixed(fix, item.title) } }
+        UpdateItem { edit } => UpdateItem { edit: edit { title: fixed(fix, edit.title) } }
         _ => request
     }
 
@@ -96,8 +92,8 @@ module TodoProbe {
     }
 
     fn recoloured(request) = match request {
-        CreateList { list } => CreateList { list: NewList { title: list.title, colour: "" } }
-        UpdateList { edit } => UpdateList { edit: ListEdit { id: edit.id, title: edit.title, colour: "" } }
+        CreateList { list } => CreateList { list: list { colour: "" } }
+        UpdateList { edit } => UpdateList { edit: edit { colour: "" } }
         _ => request
     }
 }

@@ -54,8 +54,9 @@ module TodoItems {
         let rows = listSortBy(
             filterList(perform Store.items(), fn(item) => item.listId == window.listId),
             TodoDomain::byItemTitle)
+        let start = satMul(satSub(window.pageNumber, 1), window.pageSize)
         ItemsPageView {
-            rows: mapList(rowsOf(rows, window.pageNumber, window.pageSize), itemView),
+            rows: mapList(TodoDomain::slice(rows, start, satAdd(start, window.pageSize)), itemView),
             totalCount: length(rows),
             hasPrevious: window.pageNumber > 1,
             hasNext: satMul(window.pageNumber, window.pageSize) < length(rows)
@@ -72,16 +73,5 @@ module TodoItems {
     }
 
     /// The item, or the NotFound fault: the request ends there.
-    fn found(id) = match filterList(perform Store.items(), fn(item) => item.id == id) {
-        [item] => item
-        _ => perform Fail.noItem(id)
-    }
-
-    fn rowsOf(items, pageNumber, pageSize) = foldList(items, { at: 0, rows: [] }, fn(walk, item) => {
-        let from = satMul(satSub(pageNumber, 1), pageSize)
-        match walk.at >= from && walk.at < satAdd(from, pageSize) {
-            true => { at: satAdd(walk.at, 1), rows: listAppend(walk.rows, item) }
-            false => { at: satAdd(walk.at, 1), rows: walk.rows }
-        }
-    }).rows
+    fn found(id) = TodoDomain::required(perform Store.items(), id, fn(missing) => perform Fail.noItem(missing))
 }
