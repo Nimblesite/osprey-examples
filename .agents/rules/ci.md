@@ -11,6 +11,7 @@ paths:
 
 # CI and build 🚦
 
+- ⏱️ [CI-PHASES] budget: each test job ≤ 15 min, whole run 15–20 min; over 20 → investigate. Slow suite → split it (matrix, shards), ❌ more time
 - 🛑 [CI-PHASES], enforced by `scripts/ci-phases.py`: (1) build + analyze + security, cached, no tests → (2) parallel test shards on the cached Phase 1 build with coverage, ≤ 15 min each → (3) coverage gate reading reports only (`coverage-thresholds.json`) → one required `CI` check
 - ⏱️ Target 5–20 min wall-clock for the whole run. Slow shard → split it, ❌ raise timeouts
 - 🔐 Pin every GitHub Action to a commit SHA with its version in a comment. Pull requests run with `contents: read`
