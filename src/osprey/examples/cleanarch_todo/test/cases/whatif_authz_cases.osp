@@ -112,17 +112,20 @@ fn unauthorizedThenSameViews(answers) = match answerAt(answers, 0) {
 }
 
 /// One `WhoMayRun` probe from one named start principal.
+fn authzWithSeeds(principal, seeds, request) =
+    TodoHarness::probed(principal, seeds, WhoMayRun { request: request })
+
 fn authzProbed(principal, seedLists, seedItems, request) =
-    TodoHarness::probed(principal, TodoHarness::seeded(seedLists, seedItems), WhoMayRun { request: request })
+    authzWithSeeds(principal, TodoHarness::seeded(seedLists, seedItems), request)
 fn authzAsAnonymous(seedLists, seedItems, request) = authzProbed(TodoHarness::anonymous(), seedLists, seedItems, request)
 fn authzAsUser(seedLists, seedItems, request) = authzProbed(TodoHarness::user(), seedLists, seedItems, request)
 fn authzAsAdmin(seedLists, seedItems, request) = authzProbed(TodoHarness::admin(), seedLists, seedItems, request)
 
 fn authzAcrossPair(principal, request) =
-    TodoHarness::probed(principal, TodoHarness::pair(), WhoMayRun { request: request })
+    authzWithSeeds(principal, TodoHarness::pair(), request)
 
 fn authzAsserting(seeds, principal, request, answer) = {
-    let report = TodoHarness::probed(principal, seeds, WhoMayRun { request: request })
+    let report = authzWithSeeds(principal, seeds, request)
     expect(report.settled, authzAllBranches(answer))
     report
 }

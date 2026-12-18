@@ -153,15 +153,16 @@ module WhatIfRetryItemsCases {
             settledId(items, 5),
             settledId(bare, 1)
         ])
+        let fiveTitles = TodoHarness::numbered("L", 5)
+        let sameSizeAndIds = fn(run) => retryIdsAre(run, [1, 2, 3, 4, 5, 6, 7, 8]) && length(run.lists) == 8
         retryChecks("new ids follow the seed counts, not the seed ids", [
-            retryTitlesAre(big, ["L1", "L2", "L3", "L4", "L5", "X", "Y", "Mine"]),
-            retryIdsAre(big, [1, 2, 3, 4, 5, 6, 7, 8]), length(big.lists) == 8,
-            retryTitlesAre(bigger, ["L1", "L2", "L3", "L4", "L5", "X", "Y", "Z"]),
-            retryIdsAre(bigger, [1, 2, 3, 4, 5, 6, 7, 8]), length(bigger.lists) == 8,
+            retryTitlesAre(big, listConcat(fiveTitles, ["X", "Y", "Mine"])),
+            retryTitlesAre(bigger, listConcat(fiveTitles, threeRivals)),
+            sameSizeAndIds(big), sameSizeAndIds(bigger),
             retryTitlesAre(gapped, ["Echo", "Delta", "Rival", "Mine"]),
             retryIdsAre(gapped, [5, 7, 3, 4]),
             retryItemIdsAre(items, idsOneToFive), length(items.items) == 5,
-            retryTitlesAre(items, ["L1", "L2", "L3", "L4", "L5", "Rival"]),
+            retryTitlesAre(items, listAppend(fiveTitles, "Rival")),
             retryIdsAre(items, [1, 2, 3, 4, 5, 6]),
             retryItemIdsAre(bare, [1]), retryIdsAre(bare, fourItemIds),
             length(bare.items) == 1

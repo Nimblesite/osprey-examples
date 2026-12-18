@@ -100,8 +100,7 @@ fn planShaped(answers, total, counts, nexts) = foldList(range(0, 4) |> toList, t
 /// Two readings per shape and the harness reading; four answers; no event.
 fn planCalm(plan) = plan.readings == 9 && length(plan.settled) == 4 && length(plan.events) == 0
 
-fn planVitals(reports) = foldList(reports, [], fn(checks, plan) =>
-    listConcat(checks, [plan.readings == 9, length(plan.settled) == 4, length(plan.events) == 0]))
+fn planVitals(reports) = mapList(reports, planCalm)
 
 fn emptyTotals(report) = mapList([0, 1, 2, 3], fn(branch) => planTotal(report.settled, branch) == 0)
 
@@ -331,23 +330,24 @@ module WhatIfPlanCases {
     export fn planElevenItemsCase() = {
         let seeds = planSeeds(1, ["z1", "z9", "z3", "z7", "z5", "z2", "z8", "z4", "z6", "z0", "z5x"], ["z5x"])
         let plan = planOneList("Eleven", "#26A69A", seeds)
-        let z04 = planRowsFrom([10, 1, 6, 3, 8], ["z0", "z1", "z2", "z3", "z4"], "")
-        let z58 = planRowsFrom([5, 11, 9, 4, 7], ["z5", "z5x", "z6", "z7", "z8"], "z5x")
+        let earlyIds = [10, 1, 6, 3, 8]
+        let laterIds = [5, 11, 9, 4, 7]
+        let early = ["z0", "z1", "z2", "z3", "z4"]
+        let later = ["z5", "z5x", "z6", "z7", "z8"]
+        let z04 = planRowsFrom(earlyIds, early, "")
+        let z58 = planRowsFrom(laterIds, later, "z5x")
         let all11 = listAppend(listConcat(z04, z58), itemView(2, "z9", false))
+        let tenTitles = listConcat(early, later)
+        let order = planOrder(plan, [early, later, tenTitles, listAppend(tenTitles, "z9")],
+            [planIdBranch(0, earlyIds), planIdBranch(1, laterIds)])
         // sorted z0(10),z1(1),z2(6),z3(3),z4(8),z5(5),z5x(11 done),z6(9),z7(4),z8(7),z9(2)
         checkPlan(plan, planReplies([z04, z58, listConcat(z04, z58), all11], 11, [true, true, true, false]),
-            "5 + 5 + 10 + 11 rows; z5x sorts between z5 and z6 by characters alone", 11, [5, 5, 10, 11], [true, true, true, false], [
-                planTitlesAre(plan, 0, ["z0", "z1", "z2", "z3", "z4"]),
-                planTitlesAre(plan, 1, ["z5", "z5x", "z6", "z7", "z8"]),
-                planTitlesAre(plan, 2, ["z0", "z1", "z2", "z3", "z4", "z5", "z5x", "z6", "z7", "z8"]),
-                planTitlesAre(plan, 3, ["z0", "z1", "z2", "z3", "z4", "z5", "z5x", "z6", "z7", "z8", "z9"]),
-                planIdsAre(plan, 0, [10, 1, 6, 3, 8]),
-                planIdsAre(plan, 1, [5, 11, 9, 4, 7]),
+            "5 + 5 + 10 + 11 rows; z5x sorts between z5 and z6 by characters alone", 11, [5, 5, 10, 11], [true, true, true, false], listConcat(order, [
                 planRowIs(plan.settled, 1, 1, itemView(11, "z5x", true)),
                 planRowIs(plan.settled, 3, 10, itemView(2, "z9", false)),
                 planRowIs(plan.settled, 0, 0, itemView(10, "z0", false)),
                 planStored(plan, seeds, ["z1", "z9", "z3", "z7", "z5", "z2", "z8", "z4", "z6", "z0", "z5x"])
-        ])
+        ]))
     }
 
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT] sort stress: digits, upper case and lower

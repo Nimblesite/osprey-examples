@@ -19,8 +19,7 @@ module ListsCases {
         forEachList(TodoDomain::supportedColours(), fn(code) => {
             TodoHarness::adminAnswers(TodoHarness::empty(), newList("List ${code}", code), createdId(1))
         })
-        let bad = TodoHarness::adminAsks(TodoHarness::empty(), newList("Impossible", "#FFF000"))
-        expect(bad.settled, faults(["UnsupportedColour: '#FFF000' is not a supported colour"]))
+        TodoHarness::adminAnswers(TodoHarness::empty(), newList("Impossible", "#FFF000"), faults(["UnsupportedColour: '#FFF000' is not a supported colour"]))
     }
 
     /// The CreateTodoList validator's rules, together: required, length,
@@ -35,19 +34,16 @@ module ListsCases {
     /// UpdateTodoList: rename, keep the colour when none was sent, and the
     /// uniqueness rule excludes the list being renamed.
     export fn updateAndRenameCase() = {
-        let seeded = [TodoHarness::seedList(1, "Shopping", "#78909C")]
-        let renamed = TodoHarness::adminAsks(TodoHarness::listsOnly(seeded), editList(1, "Groceries", ""))
-        expect(renamed.settled, updatedOk())
-        let recoloured = TodoHarness::adminAsks(TodoHarness::listsOnly([
-            TodoHarness::seedList(1, "Groceries", "#78909C")
-        ]), editList(1, "Groceries", "#AB47BC"))
-        expect(recoloured.settled, updatedOk())
-        let selfTitled = TodoHarness::adminAsks(TodoHarness::listsOnly([
-            TodoHarness::seedList(1, "Groceries", "#AB47BC")
-        ]), editList(1, "Groceries", ""))
-        expect(selfTitled.settled, updatedOk())
-        let clash = TodoHarness::adminAsks(TodoHarness::listsOnly(TodoHarness::listsIn(1, ["Groceries", "Banking"], ["#AB47BC", "#78909C"])), editList(1, "Banking", ""))
-        expect(clash.settled, uniqueTitleError())
+        let edits = [
+            { existing: "Shopping", colour: "#78909C", requested: "" },
+            { existing: "Groceries", colour: "#78909C", requested: "#AB47BC" },
+            { existing: "Groceries", colour: "#AB47BC", requested: "" }
+        ]
+        forEachList(edits, fn(edit) => {
+            let store = TodoHarness::listsOnly([TodoHarness::seedList(1, edit.existing, edit.colour)])
+            TodoHarness::adminAnswers(store, editList(1, "Groceries", edit.requested), updatedOk())
+        })
+        TodoHarness::adminAnswers(TodoHarness::listsOnly(TodoHarness::listsIn(1, ["Groceries", "Banking"], ["#AB47BC", "#78909C"])), editList(1, "Banking", ""), uniqueTitleError())
     }
 
     /// Missing lists answer the typed NotFound fault, never a fake row.
@@ -66,8 +62,7 @@ module ListsCases {
 
     /// GetTodos orders lists by title and nests each list's items.
     export fn getTodosOrdersByTitleCase() = {
-        let view = TodoHarness::adminAsks(TodoHarness::milkAndTax(true), GetTodos)
-        expect(view.settled, todosView([
+        TodoHarness::adminAnswers(TodoHarness::milkAndTax(true), GetTodos, todosView([
             listView(2, "Banking", "#AB47BC", [itemView(2, "Tax", true)]),
             listView(1, "Shopping", "#78909C", [itemView(1, "Milk", false)])
         ]))
@@ -75,8 +70,7 @@ module ListsCases {
 
     /// PurgeTodoLists drops every list; its answer is the count.
     export fn purgeClearsEverythingCase() = {
-        let purged = TodoHarness::adminAsks(TodoHarness::seeded(authzTwoLists(), [TodoHarness::seedItem(1, 1, "Milk", false)]), PurgeTodoLists)
-        expect(purged.settled, purgedCount(2))
+        TodoHarness::adminAnswers(TodoHarness::seeded(authzTwoLists(), [TodoHarness::seedItem(1, 1, "Milk", false)]), PurgeTodoLists, purgedCount(2))
         TodoHarness::adminAnswers(TodoHarness::empty(), GetTodos, todosView([]))
     }
 }

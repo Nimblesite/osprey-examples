@@ -90,7 +90,6 @@ module ItemsCases {
 
     /// The page query only ever reports its own list's items.
     export fn paginationIsPerListCase() = {
-        let view = TodoHarness::adminAsks(TodoHarness::milkAndTax(true), itemQuery(2, 1, 10))
-        expect(view.settled, pageReply([itemView(2, "Tax", true)], 1, false, false))
+        TodoHarness::adminAnswers(TodoHarness::milkAndTax(true), itemQuery(2, 1, 10), pageReply([itemView(2, "Tax", true)], 1, false, false))
     }
 }
