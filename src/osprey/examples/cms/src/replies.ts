@@ -1,4 +1,5 @@
 // osprey: namespace=cms
+// osprey: flavor=typescript
 // osprey: module=Replies
 
 /** The JSON encoders and reply shapes of the API; JSON stays at this edge. [CMS-API] */
@@ -14,6 +15,15 @@ export function problem(res: Response, status: int, message: string) {
 /** A failed git or file step: the server's fault, reported with its reason. */
 export function failed(res: Response, message: string) {
   return problem(res, 500, message);
+}
+
+export function answered(res: Response, outcome, send) {
+  switch (outcome.kind) {
+    case "success":
+      return send(outcome.value);
+    case "error":
+      return failed(res, outcome.message);
+  }
 }
 
 /** A commit reply: `{"commit", "path"}`. [CMS-API-SAVE] */

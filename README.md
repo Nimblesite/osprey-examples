@@ -45,11 +45,12 @@
 
 <table>
   <tr><th>Command</th><th>What it does</th></tr>
-  <tr><td><code>make setup</code></td><td>Fetches the compiler and the registry packages</td></tr>
-  <tr><td><code>make test</code></td><td>Every example's checks under GC and ARC (<code>ONLY="handlers talon"</code> narrows it)</td></tr>
-  <tr><td><code>make ast-map</code></td><td>Builds the AST map into <code>target/ast-map/index.html</code></td></tr>
-  <tr><td><code>make lint</code></td><td>Every example has a check and a README; links, shell, Python, workflows and duplication</td></tr>
-  <tr><td><code>make help</code></td><td>Every target</td></tr>
+  <tr><td><code>make setup</code></td><td>Fetches Git LFS files, verifies the pinned compiler and lays the locked registry packages</td></tr>
+  <tr><td><code>make build</code></td><td>Builds or checks every example under GC and ARC and pre-builds test suites (<code>ONLY="handlers talon"</code> narrows it)</td></tr>
+  <tr><td><code>make test</code></td><td>Runs every example's checks, goldens, E2E journeys and coverage gate under GC and ARC (<code>ONLY="handlers talon"</code> narrows it)</td></tr>
+  <tr><td><code>make lint</code></td><td>Checks READMEs, links, Osprey flavors, shell, workflows, 3-phase CI shape, Rust clippy and Deslop duplication</td></tr>
+  <tr><td><code>make ci</code></td><td>Runs the full local CI pipeline: <code>lint</code>, <code>build</code>, then <code>test</code></td></tr>
+  <tr><td><code>make clean</code></td><td>Removes <code>target/</code> and laid registry packages</td></tr>
 </table>
 
 <h2>Where this came from</h2>

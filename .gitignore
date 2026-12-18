@@ -1,4 +1,5 @@
 # Agent and editor state
+!/.claude/settings.local.json
 .deslop/
 .commandtree/
 .too_many_cooks/

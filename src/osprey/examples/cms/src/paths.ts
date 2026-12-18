@@ -1,4 +1,5 @@
 // osprey: namespace=cms
+// osprey: flavor=typescript
 // osprey: module=Paths
 /**
  * Which repository paths the editor may touch, and what kind of file each is.

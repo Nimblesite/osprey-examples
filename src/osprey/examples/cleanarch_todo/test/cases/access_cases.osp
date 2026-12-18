@@ -9,9 +9,9 @@ module AccessCases {
     /// GetTodos demands a signed-in user: anonymous is Unauthorized, any
     /// signed-in principal passes.
     export fn signInRuleCase() = {
-        let anon = TodoHarness::request(TodoHarness::anonymous(), 0, [], [], GetTodos)
-        expect(anon.settled, Error { message: Unauthorized })
-        let user = TodoHarness::request(TodoHarness::user(), 0, [], [], GetTodos)
+        let anon = TodoHarness::request(TodoHarness::anonymous(), 0, TodoHarness::empty(), GetTodos)
+        expect(anon.settled, unauthorizedReply)
+        let user = TodoHarness::request(TodoHarness::user(), 0, TodoHarness::empty(), GetTodos)
         checkAll("signed-in principals read todos", [match user.settled {
             Success { value: TodosView { lists } } => isEmpty(lists)
             Success { value: _ } | Error { message: _ } => false
@@ -23,12 +23,12 @@ module AccessCases {
     export fn purgeGuardsCase() = {
         let seeds = [TodoHarness::seedList(1, "Shopping", "#78909C")]
         let ladder = [
-            { who: TodoHarness::anonymous(), reply: Error { message: Unauthorized } },
-            { who: TodoHarness::user(), reply: Error { message: Forbidden { why: "not in role" } } },
-            { who: TodoHarness::admin(), reply: Success { value: Purged { count: 1 } } }
+            { who: TodoHarness::anonymous(), reply: unauthorizedReply },
+            { who: TodoHarness::user(), reply: forbidden("not in role") },
+            { who: TodoHarness::admin(), reply: purgedCount(1) }
         ]
         forEachList(ladder, fn(step) =>
-            expect(TodoHarness::request(step.who, 0, seeds, [], PurgeTodoLists).settled, step.reply))
+            expect(TodoHarness::request(step.who, 0, TodoHarness::listsOnly(seeds), PurgeTodoLists).settled, step.reply))
     }
 
     /// A principal with the role but not the policy still fails the policy
@@ -39,9 +39,9 @@ module AccessCases {
             roles: ["Administrator"],
             policies: []
         }
-        let denied = TodoHarness::witnessed(roleOnly, 0, [
+        let denied = TodoHarness::witnessed(roleOnly, 0, TodoHarness::listsOnly([
             TodoHarness::seedList(1, "Shopping", "#78909C")
-        ], [], PurgeTodoLists)
-        expect(denied.settled, Error { message: Forbidden { why: "policy CanPurge not held" } })
+        ]), PurgeTodoLists)
+        expect(denied.settled, forbidden("policy CanPurge not held"))
     }
 }

@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { AUTHOR_PORT, AUTHOR_SITE, buildSite, git, head, out, published, row, selectWord, serveSite, siteFiles, ELEVENTY_SITE, status } from "./fixture.mjs";
+import { AUTHOR_PORT, AUTHOR_SITE, buildSite, git, head, out, published, row, selectWord, serveSite, siteFiles, ELEVENTY_SITE, status, openBrowserJourney, runBrowserSteps } from "./fixture.mjs";
 
 test.use({ baseURL: `http://127.0.0.1:${AUTHOR_PORT}` });
 
@@ -210,7 +210,7 @@ async function liveSite() {
 }
 
 async function readsLive(page) {
-  const server = await liveSite();
+  const stopSite = await liveSite();
   try {
     await page.goto(`${LIVE}/`);
     const featured = page.getByRole("region", { name: "Latest" });
@@ -232,7 +232,7 @@ async function readsLive(page) {
     await expect(page.locator(".post-head")).toContainText("1 December 2026");
     await expect(page.locator(".post-head")).toContainText("Travel");
   } finally {
-    server.kill();
+    await stopSite();
   }
 }
 
@@ -268,27 +268,22 @@ async function deleting(page) {
   await expect(page.getByText("Pick a page to edit")).toBeVisible();
   await button(page, "Publish 2").click();
   await expect(status(page, "Live")).toBeVisible();
-  const server = await liveSite();
+  const stopSite = await liveSite();
   try {
     const gone = await fetch(`${LIVE}/blog/field-notes/`);
     expect(gone.status).toBe(404);
     await page.goto(`${LIVE}/blog/`);
     await expect(page.locator(".card h3")).toHaveText(["Type on screens", "Shipping small, every day", "Colour systems that survive dark mode", "First post", "From the terminal"]);
   } finally {
-    server.kill();
+    await stopSite();
   }
 }
 
 test("an author writes a post, publishes it, reads it on the built site, then deletes it [CMS-E2E]", async ({ page }) => {
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && !message.text().includes("404") && errors.push(message.text()));
-  await page.goto("/");
-  for (const step of [realTree, creating, writing, ribbonFormatted, ribbonMarkdown, guarded, history, publishing]) {
-    await test.step(step.name, () => step(page));
-  }
+  const errors = await openBrowserJourney(page, (message) => message.includes("404"));
+  await runBrowserSteps(test, page, [realTree, creating, writing, ribbonFormatted, ribbonMarkdown, guarded, history, publishing]);
   await test.step("readsLive", () => readsLive(page));
   await page.goto("/");
-  for (const step of [refreshed, deleting]) await test.step(step.name, () => step(page));
+  await runBrowserSteps(test, page, [refreshed, deleting]);
   expect(errors).toEqual([]);
 });

@@ -4,29 +4,39 @@ namespace bank
 
 (** The exact money strings the API and UI ship. *)
 module MoneyCases
+    sample label expected cents = { label = label, expected = expected, cents = cents }
+
+    formatEach cases = forEachList cases (\row =>
+        check row.label row.expected (Money::show (Money::fromCents row.cents)))
+
     (** --- cents formatting: the exact strings the API and UI ship --- *)
     export centsCase () =
-        check "whole dollars" "$50.00" (Money::show (Money::fromCents 5000))
-        check "with cents" "$19.80" (Money::show (Money::fromCents 1980))
-        check "single-digit cents zero-pad" "$50.05" (Money::show (Money::fromCents 5005))
-        check "one cent" "$0.01" (Money::show (Money::fromCents 1))
-        check "zero" "$0.00" (Money::show (Money::fromCents 0))
-        check "ninety-nine cents" "$0.99" (Money::show (Money::fromCents 99))
-        check "negative cent retains its sign" "-$0.01" (Money::show (Money::fromCents (-1)))
-        check "negative dollars retain their sign" "-$1,002.03" (Money::show (Money::fromCents (-100203)))
-        check "minimum integer formats without negating it" "-$92,233,720,368,547,758.08" (Money::show (Money::fromCents (-9223372036854775808)))
-        check "maximum integer formats exactly" "$92,233,720,368,547,758.07" (Money::show (Money::fromCents 9223372036854775807))
+        formatEach [
+            sample "whole dollars" "$50.00" 5000,
+            sample "with cents" "$19.80" 1980,
+            sample "single-digit cents zero-pad" "$50.05" 5005,
+            sample "one cent" "$0.01" 1,
+            sample "zero" "$0.00" 0,
+            sample "ninety-nine cents" "$0.99" 99,
+            sample "negative cent retains its sign" "-$0.01" (-1),
+            sample "negative dollars retain their sign" "-$1,002.03" (-100203),
+            sample "minimum integer formats without negating it" "-$92,233,720,368,547,758.08" (-9223372036854775808),
+            sample "maximum integer formats exactly" "$92,233,720,368,547,758.07" 9223372036854775807
+        ]
 
     (** --- thousands grouping across every magnitude boundary --- *)
     export groupingCase () =
-        check "under a thousand" "$999.99" (Money::show (Money::fromCents 99999))
-        check "exactly one thousand" "$1,000.00" (Money::show (Money::fromCents 100000))
-        check "four-figure demo balance" "$2,462.40" (Money::show (Money::fromCents 246240))
-        check "vault total" "$7,980.25" (Money::show (Money::fromCents 798025))
-        check "ten thousand" "$10,000.00" (Money::show (Money::fromCents 1000000))
-        check "hundred thousand" "$100,000.00" (Money::show (Money::fromCents 10000000))
-        check "one million" "$1,000,000.00" (Money::show (Money::fromCents 100000000))
-        check "grouping zero-pads inner triples" "$1,002,003.04" (Money::show (Money::fromCents 100200304))
+        formatEach [
+            sample "under a thousand" "$999.99" 99999,
+            sample "exactly one thousand" "$1,000.00" 100000,
+            sample "four-figure demo balance" "$2,462.40" 246240,
+            sample "vault total" "$7,980.25" 798025,
+            sample "ten thousand" "$10,000.00" 1000000,
+            sample "hundred thousand" "$100,000.00" 10000000,
+            sample "one million" "$1,000,000.00" 100000000,
+            sample "grouping zero-pads single-digit inner triples" "$1,002,003.04" 100200304,
+            sample "grouping zero-pads two-digit inner triples" "$1,020,034.05" 102003405
+        ]
 
     (** --- the domain guard used by movable/deposit validation --- *)
     export positiveCase () =

@@ -5,7 +5,7 @@
 import { expect, test } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { BROWSER_SITE, SITE, git, head, published, row, selectWord, status } from "./fixture.mjs";
+import { BROWSER_SITE, SITE, git, head, published, row, selectWord, status, openBrowserJourney, runBrowserSteps } from "./fixture.mjs";
 
 const HOME = "content/index.md";
 const POST = "content/blog/first.md";
@@ -112,11 +112,16 @@ async function selection(page) {
   expect(await page.evaluate(() => window.held.value.slice(window.held.selectionStart, window.held.selectionEnd))).toBe("Welcome");
 }
 
-/** Typing never flashes the toolbar disabled, and the edit leaves the page unsaved, never published. */
-async function typing(page) {
+async function endOfHeading(page) {
   const editor = page.getByRole("textbox", { name: "h1" });
   await editor.click();
   await page.keyboard.press("End");
+  return editor;
+}
+
+/** Typing leaves the toolbar enabled and the page unsaved. */
+async function typing(page) {
+  const editor = await endOfHeading(page);
   await page.keyboard.type(" hom");
   const save = page.getByRole("button", { name: "Save" });
   await expect(save).toBeEnabled();
@@ -144,9 +149,7 @@ async function restyled(page) {
 /** Enter ends a heading or paragraph and starts a new paragraph, as a word processor does; typing
  * there never copies text into other blocks. */
 async function splitting(page) {
-  const heading = page.getByRole("textbox", { name: "h1" });
-  await heading.click();
-  await page.keyboard.press("End");
+  await endOfHeading(page);
   await page.keyboard.press("Enter");
   const fresh = page.getByRole("textbox", { name: "paragraph" });
   await expect(fresh).toBeFocused();
@@ -164,18 +167,26 @@ async function splitting(page) {
 
 async function saveAndPublish(page) {
   const live = published(BROWSER_SITE);
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(status(page, "Saved")).toBeVisible();
+  await saved(page);
   expect(disk(HOME)).toContain("# Welcome 👋 home\n\nFresh words\n\nMore\n\nWe build");
   expect(git(BROWSER_SITE, "log", "-1", "--format=%s")).toBe(`Edit ${HOME}`);
   expect(published(BROWSER_SITE)).toBe(live);
   const publish = page.getByRole("button", { name: "Publish 1" });
   await expect(publish).toBeEnabled();
-  await publish.click();
-  await expect(page.getByText("Published", { exact: true })).toBeVisible();
-  expect(published(BROWSER_SITE)).toBe(head(BROWSER_SITE));
+  await publishedChanges(page, publish);
   await expect(page.getByRole("button", { name: /Publish/ })).toHaveCount(0);
   await expect(status(page, "Live")).toBeVisible();
+}
+
+async function saved(page) {
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(status(page, "Saved")).toBeVisible();
+}
+
+async function publishedChanges(page, button) {
+  await button.click();
+  await expect(page.getByText("Published", { exact: true })).toBeVisible();
+  expect(published(BROWSER_SITE)).toBe(head(BROWSER_SITE));
 }
 
 /** The open file goes from its Delete button once the author confirms: one commit, gone from disk and from the tree. */
@@ -195,15 +206,19 @@ async function deleted(page, file) {
   await expect(page.getByText("Pick a page to edit")).toBeVisible();
 }
 
+async function uploadChoice(page, files) {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /Upload/ }).click();
+  await (await chooser).setFiles(files);
+}
+
 /** A picture bigger than one request: the browser's chooser, several parts, one commit, a preview. [CMS-API-UPLOAD] */
 async function upload(page) {
   const bytes = Buffer.alloc(2_000_000 + 17, 0);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
   for (let at = 8; at < bytes.length; at += 1) bytes[at] = (at * 31 + 7) % 256;
   const before = head(BROWSER_SITE);
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: /Upload/ }).click();
-  await (await chooser).setFiles({ name: "Team Photo.png", mimeType: "image/png", buffer: bytes });
+  await uploadChoice(page, { name: "Team Photo.png", mimeType: "image/png", buffer: bytes });
   await expect(row(page, "media/team-photo.png")).toBeVisible({ timeout: 30_000 });
   expect(git(BROWSER_SITE, "log", "-1", "--format=%s")).toBe("Upload media/team-photo.png");
   expect(git(BROWSER_SITE, "rev-list", "--count", `${before}..HEAD`)).toBe("1");
@@ -211,20 +226,21 @@ async function upload(page) {
   await expect(page.locator("img[src^='data:image/png;base64,']")).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish 1" })).toBeEnabled();
   const uploaded = head(BROWSER_SITE);
-  const cancelled = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: /Upload/ }).click();
-  await (await cancelled).setFiles([]);
+  await uploadChoice(page, []);
   await page.waitForTimeout(500);
   expect(head(BROWSER_SITE)).toBe(uploaded);
   await expect(page.getByRole("button", { name: "Publish 1" })).toBeEnabled();
   await deleted(page, "media/team-photo.png");
 }
 
-/** The ribbon wraps exactly the selected words, in raw Markdown and in a Formatted block, after
- * typing and past multi-byte text; the saved file holds every marker where it was put. */
-async function formatting(page) {
+async function markdownSource(page) {
   await page.getByRole("button", { name: "Markdown" }).click();
-  const source = page.getByRole("textbox", { name: "Markdown" });
+  return page.getByRole("textbox", { name: "Markdown" });
+}
+
+/** The ribbon wraps selected words in raw Markdown and in a formatted block after multi-byte text. */
+async function formatting(page) {
+  const source = await markdownSource(page);
   await source.focus();
   await source.evaluate((field) => field.setSelectionRange(field.value.length, field.value.length));
   await page.keyboard.type("\n\nTail line");
@@ -243,18 +259,14 @@ async function formatting(page) {
   await selectWord(block, "words");
   await page.getByRole("button", { name: "I", exact: true }).click();
   await expect(block).toHaveValue("**Fresh** *words*");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(status(page, "Saved")).toBeVisible();
+  await saved(page);
   expect(disk(HOME)).toContain("# Welcome 👋 **home**\n\n**Fresh** *words*\n\n*More*\n\n");
   expect(disk(HOME)).toMatch(/`Tail` line\n?$/);
-  await page.getByRole("button", { name: "Publish 1" }).click();
-  await expect(page.getByText("Published", { exact: true })).toBeVisible();
-  expect(published(BROWSER_SITE)).toBe(head(BROWSER_SITE));
+  await publishedChanges(page, page.getByRole("button", { name: "Publish 1" }));
 }
 
 async function rawMarkdown(page) {
-  await page.getByRole("button", { name: "Markdown" }).click();
-  const source = page.getByRole("textbox", { name: "Markdown" });
+  const source = await markdownSource(page);
   await expect(source).toHaveValue(disk(HOME));
   expect((await source.boundingBox()).width).toBeGreaterThan(450);
   expect((await source.boundingBox()).height).toBeGreaterThan(500);
@@ -264,12 +276,7 @@ async function rawMarkdown(page) {
 }
 
 test("an editor's session: browse, select, read highlighted code, edit, save, publish [CMS-E2E]", async ({ page }) => {
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
-  await page.goto("/");
-  for (const step of [treeAndChrome, search, highlighted, codeEditing, selection, typing, restyled, splitting, saveAndPublish, rawMarkdown, formatting, upload]) {
-    await test.step(step.name, () => step(page));
-  }
+  const errors = await openBrowserJourney(page);
+  await runBrowserSteps(test, page, [treeAndChrome, search, highlighted, codeEditing, selection, typing, restyled, splitting, saveAndPublish, rawMarkdown, formatting, upload]);
   expect(errors).toEqual([]);
 });

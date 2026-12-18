@@ -2,22 +2,50 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: "/"
+    target-branch: "dependabot-upgrades"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
     groups:
       actions:
+        applies-to: version-updates
         patterns: ["*"]
   - package-ecosystem: npm
     directory: "/src/osprey/examples/cms/tests"
+    target-branch: "dependabot-upgrades"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
     groups:
       cms:
+        applies-to: version-updates
+        patterns: ["*"]
+      cms-security:
+        applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: cargo
     directory: "/src/osprey/examples/ast_map/rust"
+    target-branch: "dependabot-upgrades"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
     groups:
-      ast-map:
+      ast-map-rust:
+        applies-to: version-updates
+        patterns: ["*"]
+      ast-map-rust-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: "/src/osprey/examples/ast_map/cpython"
+    target-branch: "dependabot-upgrades"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      ast-map-cpython:
+        applies-to: version-updates
+        patterns: ["*"]
+      ast-map-cpython-security:
+        applies-to: security-updates
         patterns: ["*"]

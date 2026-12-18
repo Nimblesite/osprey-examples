@@ -6,20 +6,20 @@ Start with callable `handler` values, then explore control operations, return tr
 Run from the repository root:
 
 ```sh
-python3 src/osprey/examples/handlers/run.py
+src/osprey/examples/handlers/run.sh
 ```
 
-This runs actual Osprey, Koka, OCaml, Eff, and Effekt programs. Both Osprey flavors are included. Their tools are installed locally under `target/demo-tools` (OCaml is already on PATH). Build the prototype compiler after editing it with `cargo build --release --manifest-path src/toolchain/Cargo.toml -p osprey-cli`.
+This runs actual Osprey, Koka, OCaml, Eff, and Effekt programs, including both Osprey flavors. The runner fetches the pinned Osprey compiler. Install the other tools on PATH or under `target/demo-tools`.
 
 Edit a language's `handlers` file and rerun just that language:
 
 ```sh
-python3 src/osprey/examples/handlers/run.py osprey
-python3 src/osprey/examples/handlers/run.py osprey-ml
-python3 src/osprey/examples/handlers/run.py koka
-python3 src/osprey/examples/handlers/run.py ocaml
-python3 src/osprey/examples/handlers/run.py eff
-python3 src/osprey/examples/handlers/run.py effekt
+src/osprey/examples/handlers/run.sh osprey
+src/osprey/examples/handlers/run.sh osprey-ml
+src/osprey/examples/handlers/run.sh koka
+src/osprey/examples/handlers/run.sh ocaml
+src/osprey/examples/handlers/run.sh eff
+src/osprey/examples/handlers/run.sh effekt
 ```
 
 Two examples live in each file. The first reuses one answer handler twice. The second supplies Ada or Grace to the same `greet` function, then reuses Ada's handler. Expected output:
@@ -57,8 +57,8 @@ Effekt uses scoped computation blocks here; this is the same behavior, not a cla
 ## Continuation semantics
 
 ```sh
-python3 src/osprey/examples/handlers/run.py all --demo semantics
-python3 src/osprey/examples/handlers/run.py all --demo semantics --check
+src/osprey/examples/handlers/run.sh all --demo semantics
+src/osprey/examples/handlers/run.sh all --demo semantics --check
 ```
 
 Both commands now run the same behavior in every language. Osprey declares `control value` and explicitly resumes when the work should continue. The expected output was preserved from the reference-language comparison.
@@ -75,7 +75,7 @@ An ordinary operation supplies a value and continues once. A `control` operation
 ## Transforming the answer
 
 ```sh
-python3 src/osprey/examples/handlers/run.py all --demo returns --check
+src/osprey/examples/handlers/run.sh all --demo returns --check
 ```
 
 The work still returns an integer. Swap in a handler that returns a string:
@@ -109,11 +109,11 @@ static handler captures under default, GC and ARC memory modes.
 
 ## Try an open-row callback prototype
 
-After `cargo build --release --manifest-path src/toolchain/Cargo.toml -p osprey-cli`, run the [Default](open-rows.osp),
+Run the [Default](open-rows.osp),
 [ML](open-rows.ospml) and [Koka](open-rows.kk) versions:
 
 ```sh
-python3 src/osprey/examples/handlers/run.py all --demo open-rows --check
+src/osprey/examples/handlers/run.sh all --demo open-rows --check
 ```
 
 All three print `live:job` and `test:job`. Osprey's `run` calls a callback
@@ -128,7 +128,7 @@ remains unfinished.
 ## Try the same helper at two stages
 
 ```sh
-python3 src/osprey/examples/handlers/run.py all --demo staged-rows --check
+src/osprey/examples/handlers/run.sh all --demo staged-rows --check
 ```
 
 The [Default](staged-rows.osp) and [ML](staged-rows.ospml) programs both print

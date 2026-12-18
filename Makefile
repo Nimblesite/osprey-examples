@@ -1,58 +1,72 @@
-# Osprey Examples builds from this checkout alone, with released tools only: the compiler at scripts/osprey-version and
-# the registry packages scripts/packages/osprey.lock pins. `make help` lists the targets; rarely used ones start with `_`.
-SHELL := bash
-.DEFAULT_GOAL := help
-COMPILER = $(shell scripts/osprey-compiler.sh)
-OSPREY ?= $(COMPILER)
-# Osprey's AST at the released tag. The osprey canary passes its own checkout's ast.td instead.
+# Osprey Examples builds from this checkout alone, with released tools only [REPO-SPLIT]:
+# the compiler at scripts/osprey-version and the registry packages scripts/packages/osprey.lock pins.
+ifeq ($(OS),Windows_NT)
+  RM = powershell.exe -NoProfile -Command "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+  MKDIR = powershell.exe -NoProfile -Command "New-Item -ItemType Directory -Force"
+else
+  RM = rm -rf
+  MKDIR = mkdir -p
+endif
+
+.DEFAULT_GOAL := build
+_compiler = $(shell scripts/osprey-compiler.sh)
+_osprey = $(or $(OSPREY),$(COMPILER),$(_compiler))
+# Osprey's AST at the released tag. The osprey canary passes its own checkout's ast.td instead [EXAMPLES-CANARY].
 OSPREY_AST ?=
-OSPREY_TAG := $(shell tr -d '[:space:]' < scripts/osprey-version)
-AST_MAP := src/osprey/examples/ast_map
-LAID := src/osprey/packages/express src/osprey/packages/json src/osprey/packages/.lock
+_osprey_tag := $(shell tr -d '[:space:]' < scripts/osprey-version)
+_ast_map := src/osprey/examples/ast_map
+_laid := src/osprey/packages/express src/osprey/packages/json src/osprey/packages/.lock
 
-.PHONY: help setup lint test ci ast-map ast-compare clean _ast-map
+# Standard Targets ([MAKE-TARGETS])
+.PHONY: setup build lint test ci clean
 
-## help: List the targets.
-help:
-	@grep -hE '^## ' Makefile | sed 's/^## //'
-
-## setup: Fetch the released compiler and the registry packages (express, json). Needs git-lfs, node and uv.
+## setup: Fetch Git LFS files, lay locked registry packages and verify the pinned compiler.
 setup:
 	git lfs install --local --skip-repo
-	git lfs pull
+	git -c core.hooksPath=/dev/null lfs fetch
+	git -c core.hooksPath=/dev/null lfs checkout
 	scripts/osprey-packages.sh
-	$(COMPILER) --version
+	"$(_osprey)" --version
 
-## lint: Every example has a check and a README; links, shell, Python, workflows and duplication.
+## build: Phase 1 — compile every example under GC and ARC, pre-build test suites and check host targets. ONLY="handlers talon" narrows it.
+build: setup
+	scripts/test.sh --build "$(_osprey)" $(ONLY)
+
+## lint: Phase 1 — READMEs, links, Osprey flavors, shell, workflows, 3-phase CI shape, Rust clippy and Deslop duplication.
 lint: setup
-	scripts/lint.sh
+	OSPREY="$(_osprey)" scripts/lint.sh
 
-## test: Every example's checks under GC and ARC. ONLY="handlers talon" narrows it. Expect "<n> checks, 0 failed".
+## test: Phase 2 + 3 — fail-fast checks, goldens, E2E journeys and coverage gate under GC and ARC. ONLY="handlers talon" narrows it.
 test: setup
-	scripts/test.sh $(COMPILER) $(ONLY)
+	$(RM) target/coverage
+	FAIL_FAST=1 OSPREY_COVERAGE_DIR="$(abspath target/coverage)" scripts/test.sh "$(_osprey)" $(ONLY)
+	$(if $(ONLY),,$(MAKE) _coverage_check)
 
-## ci: What GitHub requires: lint, then test.
-ci: lint test
+## ci: Local simulation of all three CI phases: lint, build, cached tests with coverage, then coverage gate.
+ci: lint build
+	$(MAKE) _test_cached
+	$(MAKE) _coverage_check
 
-## ast-map: Build the AST feature map (Osprey beside Python, TypeScript, C# and Rust) into target/ast-map; open its index.html.
-ast-map: setup
-	$(MAKE) _ast-map OSPREY=$(COMPILER)
-	@echo "open target/ast-map/index.html"
-
-## ast-compare: Regenerate the four foreign AST models from each language's real compiler, then the map. Needs python3, node, dotnet and rustc.
-ast-compare: setup
-	bash $(AST_MAP)/run.sh
-	$(MAKE) _ast-map OSPREY=$(COMPILER)
-
-## clean: Delete everything the build writes.
+## clean: Remove build output, caches under target/ and laid registry packages.
 clean:
-	rm -rf target $(LAID)
+	$(RM) target $(_laid)
 
-# _ast-map: The map with OSPREY against OSPREY_AST (default: ast.td at the released tag). Ends "<n> problems", which must be 0.
-# OSPREY_GC_HEAP_MB keeps the collector from running: a collection frees live objects in this program
-# (https://github.com/Nimblesite/osprey/issues/672). Delete it when that issue closes.
+# Private Maintainer Helpers (underscore-prefixed, kept out of .PHONY per [MAKE-TIGHT])
+_test_cached:
+	$(RM) target/coverage
+	FAIL_FAST=1 OSPREY_COVERAGE_DIR="$(abspath target/coverage)" scripts/test.sh --run-cached "$(_osprey)" $(ONLY)
+
+_coverage_check:
+	node scripts/coverage.mjs . target/coverage/*.json
+
+# Regenerate the four foreign AST models from each language's compiler, then build the map.
+_ast-compare: setup
+	bash $(_ast_map)/run.sh
+	$(MAKE) _ast-map
+
+# Build and run the AST map against OSPREY_AST (default: ast.td at scripts/osprey-version). Ends "<n> problems", which must be 0.
 _ast-map:
-	mkdir -p target/osprey target/ast-map/probes
-	$(if $(OSPREY_AST),cp "$(OSPREY_AST)" target/osprey/ast.td,curl -fsSL -o target/osprey/ast.td https://raw.githubusercontent.com/Nimblesite/osprey/$(OSPREY_TAG)/src/toolchain/schemas/ast.td)
-	set -o pipefail && OSPREY_BIN="$(OSPREY)" OSPREY_GC_HEAP_MB=2048 "$(OSPREY)" $(AST_MAP)/map/ast-map.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 problems$$/}'
-	cp $(AST_MAP)/map/index.html $(AST_MAP)/map/map.css $(AST_MAP)/map/*.js target/ast-map/
+	$(MKDIR) target/osprey target/ast-map/probes
+	$(if $(OSPREY_AST),cp "$(OSPREY_AST)" target/osprey/ast.td,curl -fsSL -o target/osprey/ast.td https://raw.githubusercontent.com/Nimblesite/osprey/$(_osprey_tag)/src/toolchain/schemas/ast.td)
+	OSPREY_BIN="$(_osprey)" bash -o pipefail -c '"$$OSPREY_BIN" "$$1" --run --quiet --no-warnings | awk "$$2"' _ "$(_ast_map)/map/ast-map.py" '{print; last = $$0} END {exit last !~ / 0 problems$$/}'
+	cp $(_ast_map)/map/index.html $(_ast_map)/map/map.css $(_ast_map)/map/*.js target/ast-map/

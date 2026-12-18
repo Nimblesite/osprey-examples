@@ -10,5 +10,5 @@ paths:
 # Documentation
 
 - Spec IDs are hierarchical slugs (`[GROUP-TOPIC]`), never numbers. A plan holds only what is left
-- Every relative link resolves (`scripts/check-links.py`); osprey's specs by full URL
+- Every relative link resolves (`scripts/check-links.mjs`); osprey's specs by full URL
 - Root README in HTML; mermaid for diagrams, no ASCII art

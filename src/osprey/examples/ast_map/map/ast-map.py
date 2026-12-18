@@ -8,7 +8,7 @@ Writes target/ast-map/data.js for the viewer and the tables in the ast_map READM
 Any node no concept claims, node two concepts claim, line that matches no node (but a `!` line, whose
 node Osprey may already have deleted) or probe the
 compiler answers differently is a problem, and the last line counts them.
-Run: make ast-map
+Run: make _ast-map
 """
 
 CONCEPTS = "src/osprey/examples/ast_map/map/concepts.txt"

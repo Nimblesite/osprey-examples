@@ -29,35 +29,33 @@ module Ledger
         OutcomeReply
             value : Outcome
 
-    type DbRequest =
-        OpenReq
+    // One SQL job for the actor, which owns the connection. `ask` pairs it with a reply channel.
+    type DbJob =
+        Open
             name : string
-            reply : Channel<DbReply>
-        CreditReq
+        Credit
             id : int
             cents : int
             note : string
-            reply : Channel<DbReply>
-        DebitReq
+        Debit
             id : int
             cents : int
             note : string
-            reply : Channel<DbReply>
-        TransferReq
+        Transfer
             fromId : int
             toId : int
             cents : int
             note : string
-            reply : Channel<DbReply>
-        BalanceReq
+        Balance
             id : int
-            reply : Channel<DbReply>
-        OwnerReq
+        Owner
             id : int
-            reply : Channel<DbReply>
-        CountReq
-            reply : Channel<DbReply>
-        ActivityReq
+        Count
+        Activity
+
+    type DbRequest =
+        Ask
+            job : DbJob
             reply : Channel<DbReply>
         CloseReq
 
@@ -72,44 +70,35 @@ module Ledger
 
     dbLoop : Ptr -> Channel<DbRequest> -> Channel<int> -> int ! div
     dbLoop db inbox closeReply = match recv inbox
-        OpenReq name reply =>
-            _s = send reply (IntReply(value = openSql db name))
-            dbLoop db inbox closeReply
-        CreditReq id cents note reply =>
-            _s = send reply (IntReply(value = creditSql db id cents note))
-            dbLoop db inbox closeReply
-        DebitReq id cents note reply =>
-            _s = send reply (OutcomeReply(value = debitSql db id cents note))
-            dbLoop db inbox closeReply
-        TransferReq fromId toId cents note reply =>
-            _s = send reply (OutcomeReply(value = transferSql db fromId toId cents note))
-            dbLoop db inbox closeReply
-        BalanceReq id reply =>
-            _s = send reply (IntReply(value = balanceSql db id))
-            dbLoop db inbox closeReply
-        OwnerReq id reply =>
-            _s = send reply (TextReply(value = ownerSql db id))
-            dbLoop db inbox closeReply
-        CountReq reply =>
-            _s = send reply (IntReply(value = countSql db))
-            dbLoop db inbox closeReply
-        ActivityReq reply =>
-            _s = send reply (TextReply(value = activitySql db))
+        Ask job reply =>
+            _s = send reply (run db job)
             dbLoop db inbox closeReply
         CloseReq =>
             rc = Sqlite::shutdown db
             _s = send closeReply rc
             rc
 
+    // The reply each job earns, computed on the actor's own connection.
+    run db job = match job
+        Open name => IntReply(value = openSql db name)
+        Credit id cents note => IntReply(value = creditSql db id cents note)
+        Debit id cents note => OutcomeReply(value = debitSql db id cents note)
+        Transfer fromId toId cents note => OutcomeReply(value = transferSql db fromId toId cents note)
+        Balance id => IntReply(value = balanceSql db id)
+        Owner id => TextReply(value = ownerSql db id)
+        Count => IntReply(value = countSql db)
+        Activity => TextReply(value = activitySql db)
+
+    // A failed channel allocation closes `db` again, so nothing leaks.
+    unopened db message =
+        _closed = Sqlite::shutdown db
+        Error(message = message)
+
     export openSession : DaemonToken -> Ptr -> Result<Session, string>
     openSession daemon db = match Channel 64
-        Error message =>
-            _closed = Sqlite::shutdown db
-            Error(message = message)
+        Error message => unopened db message
         Success inbox => match Channel 1
-            Error message =>
-                _closed = Sqlite::shutdown db
-                Error(message = message)
+            Error message => unopened db message
             Success closeReply =>
                 worker = spawnDaemon (daemon) (dbLoop db inbox closeReply)
                 Success(value = Session(db = db, inbox = inbox, closeReply = closeReply, worker = worker))
@@ -135,26 +124,30 @@ module Ledger
         OutcomeReply value => value
         _ => storageTimeout ()
 
-    ask (inbox, makeReq, extract, fallback) = match Channel 1
+    ask (session, job, extract, fallback) = match Channel 1
         Error _ => fallback
         Success reply => select
-            send inbox (makeReq reply) => select
+            send session.inbox (Ask(job = job, reply = reply)) => select
                 answer = recv reply => extract answer
                 timeout sqlBudgetMs => fallback
             timeout sqlBudgetMs => fallback
+
+    // Each reply shape with the value a timed-out or mismatched reply falls back to.
+    askInt session job = ask (session, job, asInt, 0)
+    askOutcome session job = ask (session, job, asOutcome, storageTimeout ())
 
     // Construction captures the single-owner session; each arm talks to the
     // actor via bounded `select` timeouts so arms stay provably total with zero
     // detached fibers or concurrent SQLite access.
     export sqlite session = handler Store
-        open name => ask (session.inbox, \r => OpenReq(name = name, reply = r), asInt, 0)
-        credit id cents note => ask (session.inbox, \r => CreditReq(id = id, cents = cents, note = note, reply = r), asInt, 0)
-        debit id cents note => ask (session.inbox, \r => DebitReq(id = id, cents = cents, note = note, reply = r), asOutcome, storageTimeout ())
-        transfer fromId toId cents note => ask (session.inbox, \r => TransferReq(fromId = fromId, toId = toId, cents = cents, note = note, reply = r), asOutcome, storageTimeout ())
-        balance id => ask (session.inbox, \r => BalanceReq(id = id, reply = r), asInt, 0)
-        owner id => ask (session.inbox, \r => OwnerReq(id = id, reply = r), asText, "")
-        count => ask (session.inbox, \r => CountReq(reply = r), asInt, 0)
-        activity => ask (session.inbox, \r => ActivityReq(reply = r), asText, "[]")
+        open name => askInt session (Open(name = name))
+        credit id cents note => askInt session (Credit(id = id, cents = cents, note = note))
+        debit id cents note => askOutcome session (Debit(id = id, cents = cents, note = note))
+        transfer fromId toId cents note => askOutcome session (Transfer(fromId = fromId, toId = toId, cents = cents, note = note))
+        balance id => askInt session (Balance(id = id))
+        owner id => ask (session, Owner(id = id), asText, "")
+        count => askInt session Count
+        activity => ask (session, Activity, asText, "[]")
 
     // Idempotent reset-and-create: the demo starts from a known-empty ledger
     // no matter what a previous run left in the database file.
@@ -181,51 +174,61 @@ module Ledger
 
     withdraw = "UPDATE accounts SET balance = balance - ? WHERE id = ?"
 
+    // One balance `update`, then its journal row.
+    moved db update id kind cents note =
+        _rc = Sqlite::updateIntInt db update cents id
+        journal db id kind cents note
+
     export creditSql db id cents note =
-        _rc = Sqlite::updateIntInt db deposit cents id
-        _entry = journal db id "credit" cents note
+        _moved = moved db deposit id "credit" cents note
         balanceSql db id
 
-    // A debit is transactional and guarded: the UPDATE only fires when the
-    // funds exist, and the row-check decides commit versus refusal. Either
-    // way the attempt is journalled.
-    export debitSql db id cents note =
+    // The guard a debit and a transfer share: the attempt is journalled as
+    // refused unless the funds exist, in which case `landed` runs.
+    guarded db id cents note landed =
         before = balanceSql db id
         match before < cents
             true => shortfall db id cents note
-            false => debited db id cents note
+            false => landed ()
 
     // The refusal a guarded debit and a transfer share: the attempt is journalled as refused.
     shortfall db id cents note =
         _entry = journal db id "refused" cents note
         Refused(why = "insufficient funds")
 
+    // `work` and its journal rows commit as one SQLite transaction.
+    transaction db work =
+        _begun = Sqlite::run db "BEGIN IMMEDIATE"
+        result = work ()
+        _done = Sqlite::run db "COMMIT"
+        result
+
+    // A debit is transactional and guarded: the UPDATE only fires when the
+    // funds exist, and the row-check decides commit versus refusal. Either
+    // way the attempt is journalled.
+    export debitSql db id cents note = guarded db id cents note (\() => debited db id cents note)
+
     // The debit inside its own transaction, committed once its journal row exists.
     debited db id cents note =
-        _begun = Sqlite::run db "BEGIN IMMEDIATE"
-        _rc = Sqlite::updateIntInt db withdraw cents id
-        _entry = journal db id "debit" cents note
-        _done = Sqlite::run db "COMMIT"
+        _committed = transaction db (\() => moved db withdraw id "debit" cents note)
         Landed(balance = balanceSql db id)
 
     // Both sides of a transfer and their journal rows commit as one SQLite
     // transaction. The API validates both account ids before invoking this
     // capability, so a successful debit can never disappear into a missing
     // destination account.
-    export transferSql db fromId toId cents note =
-        before = balanceSql db fromId
-        match before < cents
-            true => shortfall db fromId cents note
-            false => transferred db fromId toId cents note
+    export transferSql db fromId toId cents note = guarded db fromId cents note (\() => transferred db fromId toId cents note)
 
     transferred db fromId toId cents note =
-        _begun = Sqlite::run db "BEGIN IMMEDIATE"
+        _committed = transaction db (\() => transferMoves db fromId toId cents note)
+        Landed(balance = balanceSql db fromId)
+
+    // The two balance updates, then their journal rows, in that order.
+    transferMoves db fromId toId cents note =
         _taken = Sqlite::updateIntInt db withdraw cents fromId
         _given = Sqlite::updateIntInt db deposit cents toId
         _sent = journal db fromId "debit" cents note
         _received = journal db toId "credit" cents note
-        _done = Sqlite::run db "COMMIT"
-        Landed(balance = balanceSql db fromId)
 
     export balanceSql db id = Sqlite::queryInt db "SELECT balance FROM accounts WHERE id = ?" id
 
@@ -244,15 +247,16 @@ module Ledger
                 match stepped == 100
                     false => ""
                     true =>
-                        id = Sqlite::intAt cursor 0
-                        account = Sqlite::intAt cursor 1
-                        kind = Sqlite::textAt cursor 2
-                        cents = Sqlite::intAt cursor 3
-                        note = Sqlite::textAt cursor 4
-                        who = Sqlite::textAt cursor 5
-                        entry = Json::obj (Json::numField "id" id + "," + Json::numField "account" account + "," + Json::strField "kind" kind + "," + Json::numField "cents" cents + "," + Json::strField "note" note + "," + Json::strField "owner" who)
+                        entry = rowJson cursor
                         rest = feedRows (cursor, ",", wrapSub (remaining, 1))
                         "${sep}${entry}${rest}"
+
+    // One journal row: its six columns, in the query's order, as the API's JSON object.
+    rowJson cursor = Json::obj (Json::members [numFieldAt cursor "id" 0, numFieldAt cursor "account" 1, strFieldAt cursor "kind" 2, numFieldAt cursor "cents" 3, strFieldAt cursor "note" 4, strFieldAt cursor "owner" 5])
+
+    // A number- or string-valued JSON member read from the cursor's column `col`.
+    numFieldAt cursor key col = Json::numField key (Sqlite::intAt cursor col)
+    strFieldAt cursor key col = Json::strField key (Sqlite::textAt cursor col)
 
     export activitySql db =
         cursor = Sqlite::query db "SELECT e.id, e.account, e.kind, e.cents, e.note, a.owner FROM entries e JOIN accounts a ON a.id = e.account ORDER BY e.id DESC LIMIT 50"

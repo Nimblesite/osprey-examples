@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # [AST-COMPARE] Regenerates models/*.td from each language's real
 # compiler and verifies each against that compiler parsing real code. Fails on any
-# mismatch. Needs python3, node, dotnet (SDK in csharp/global.json), rustc and cargo.
+# mismatch. Needs CPython 3.13+ with development libraries, Node, the SDK in
+# csharp/global.json, rustc and cargo. PYTHON selects the interpreter.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../../.." && pwd)
@@ -12,7 +13,9 @@ TS_VERSION=6.0.3
 CSHARP_CORPUS=ef337b7203340687128c518691b3971cdd5447d1
 mkdir -p "$WORK"
 
-python3 -I "$HERE/python_ast.py" "$OUT/python.td" 2> "$WORK/python.log"
+python=$(command -v "${PYTHON:-python3}")
+PYO3_PYTHON=$python CARGO_TARGET_DIR=$WORK/cargo \
+  cargo run --locked --release --manifest-path "$HERE/cpython/Cargo.toml" -- "$OUT/python.td" 2> "$WORK/python.log"
 
 npm install --silent --no-save --prefix "$WORK/ts" "typescript@$TS_VERSION"
 node "$HERE/typescript_ast.mjs" "$WORK/ts" "$OUT/typescript.td"

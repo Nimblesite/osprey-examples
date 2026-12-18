@@ -17,23 +17,25 @@ print "${precomputed} ${runtime (\() => relay work)}"
 
 static effect Signal T
     read : Unit => T
-type Count =
+type First =
     value : int
-type Cursor =
-    at : int
-count () = (perform Signal<Count>.read ()).value
-cursor () = (perform Signal<Cursor>.read ()).at
+type Second =
+    value : int
+firstValue () = (perform Signal<First>.read ()).value
+secondValue () = (perform Signal<Second>.read ()).value
+count () = firstValue ()
+cursor () = secondValue ()
 counterView () = "counter=${count ()}"
 cursorView () = "cursor=${cursor ()}"
 statusView () = "${count ()}/${cursor ()}"
-withViewSignals (n, at, thunk) =
-    handle static Signal<Count>
-        read => Count(value = n)
-    handle static Signal<Cursor>
-        read => Cursor(at = at)
+withSignals (first, second, thunk) =
+    handle static Signal<First>
+        read => First(value = first)
+    handle static Signal<Second>
+        read => Second(value = second)
     thunk ()
-views n at = withViewSignals (n, at, \() => { counter = signalSnapshot counterView, cursor = signalSnapshot cursorView, status = signalSnapshot statusView })
-refreshViews old changed n at = withViewSignals (n, at, \() => { counter = signalRefresh old.counter changed counterView, cursor = signalRefresh old.cursor changed cursorView, status = signalRefresh old.status changed statusView })
+views n at = withSignals (n, at, \() => { counter = signalSnapshot counterView, cursor = signalSnapshot cursorView, status = signalSnapshot statusView })
+refreshViews old changed n at = withSignals (n, at, \() => { counter = signalRefresh old.counter changed counterView, cursor = signalRefresh old.cursor changed cursorView, status = signalRefresh old.status changed statusView })
 describe frame = "${frame.counter.value} ${frame.cursor.value} status=${frame.status.value} builds=${frame.counter.revision}/${frame.cursor.revision}/${frame.status.revision}"
 first = views 1 2
 next = refreshViews first (signalDependencies count) 7 2
@@ -41,25 +43,15 @@ last = refreshViews next (signalDependencies cursor) 7 4
 idle = refreshViews last [] 7 4
 print "${describe next}\n${describe last}\nidle=${idle.status.value} builds=${idle.status.revision}"
 
-type Quantity =
-    items : int
-type Price =
-    cents : int
-quantity () = (perform Signal<Quantity>.read ()).items
-unitPrice () = (perform Signal<Price>.read ()).cents
+quantity () = firstValue ()
+unitPrice () = secondValue ()
 lineTotal () = satMul (quantity ()) (unitPrice ())
 delivery () = match lineTotal () >= 2500
     true => "free"
     false => "paid"
 cartQuote () = { total = lineTotal (), delivery = delivery () }
-withCartSignals (items, cents, thunk) =
-    handle static Signal<Quantity>
-        read => Quantity(items = items)
-    handle static Signal<Price>
-        read => Price(cents = cents)
-    thunk ()
-cartSnapshot items cents = withCartSignals (items, cents, \() => signalSnapshot cartQuote)
-refreshCart old changed items cents = withCartSignals (items, cents, \() => signalRefresh old changed cartQuote)
+cartSnapshot items cents = withSignals (items, cents, \() => signalSnapshot cartQuote)
+refreshCart old changed items cents = withSignals (items, cents, \() => signalRefresh old changed cartQuote)
 cart = cartSnapshot 2 500
 bulk = refreshCart cart (signalDependencies quantity) 5 500
 sale = refreshCart bulk (signalDependencies unitPrice) 5 400

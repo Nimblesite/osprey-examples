@@ -9,11 +9,12 @@ module TodoDispatch {
     /// ISender.Send: one line per behaviour, in order. The rest of the function is `next()`.
     export fn dispatch(request) = {
         let principal = perform Auth.who()
-        perform Log.info("CleanArchitecture Request: ${TodoRequest::requestName(request)} by ${principal.name}")
+        let name = TodoRequest::requestName(request)
+        perform Log.info("CleanArchitecture Request: ${name} by ${principal.name}")
         let startedAt = perform Clock.nowMs()
         let outcome = TodoReplay::transacted(fn() => attempt(request, principal))
-        logUnhandled(request, outcome)
-        warnWhenSlow(request, startedAt)
+        logUnhandled(name, outcome)
+        warnWhenSlow(name, startedAt)
         outcome
     }
 
@@ -60,18 +61,18 @@ module TodoDispatch {
     }
 
     /// UnhandledExceptionBehaviour's log line: only a conflict is unexpected.
-    fn logUnhandled(request, outcome) = match outcome {
+    fn logUnhandled(name, outcome) = match outcome {
         Error { message: Conflict { why } } => perform Log.error(
-            "CleanArchitecture Request: Unhandled Exception for Request ${TodoRequest::requestName(request)}: conflict: ${why}")
+            "CleanArchitecture Request: Unhandled Exception for Request ${name}: conflict: ${why}")
         Error { message: ValidationFault _ | Unauthorized | Forbidden _ | NotFound _ } => {}
         Success { value: _ } => {}
     }
 
     /// PerformanceBehaviour: a warning when the request took over 500 ms.
-    fn warnWhenSlow(request, startedAt) = {
+    fn warnWhenSlow(name, startedAt) = {
         let elapsed = satSub(perform Clock.nowMs(), startedAt)
         match elapsed > 500 {
-            true => perform Log.warn("CleanArchitecture Long Running Request: ${TodoRequest::requestName(request)} (${toString(elapsed)} milliseconds)")
+            true => perform Log.warn("CleanArchitecture Long Running Request: ${name} (${toString(elapsed)} milliseconds)")
             false => {}
         }
     }

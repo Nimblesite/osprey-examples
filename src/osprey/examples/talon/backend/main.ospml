@@ -21,16 +21,27 @@ fetch client path =
 accountsPath = "/api/accounts"
 depositPath = "/api/deposit"
 
+// One JSON POST: its status code, or -1 when the request itself failed.
+post client path body = httpPost client path body "" ?: -1
+
+openAccount client name = post client accountsPath (Json::obj (Json::strField "name" name))
+
+deposit client account cents note = post client depositPath (Json::obj (Json::members [
+    Json::numField "account" account,
+    Json::numField "cents" cents,
+    Json::strField "note" note
+]))
+
 drive client =
-    amelia = httpPost client accountsPath "{\"name\":\"Amelia Chen\"}" "" ?: -1
-    marcus = httpPost client accountsPath "{\"name\":\"Marcus Webb\"}" "" ?: -1
-    priya = httpPost client accountsPath "{\"name\":\"Priya Sharma\"}" "" ?: -1
-    salary = httpPost client depositPath "{\"account\":1,\"cents\":425000,\"note\":\"March salary — Nimble Robotics\"}" "" ?: -1
-    invoice = httpPost client depositPath "{\"account\":2,\"cents\":198025,\"note\":\"freelance invoice #4021\"}" "" ?: -1
-    grant = httpPost client depositPath "{\"account\":3,\"cents\":360000,\"note\":\"research grant Q1\"}" "" ?: -1
-    rent = httpPost client "/api/withdraw" "{\"account\":1,\"cents\":185000,\"note\":\"rent — 12 Fern St\"}" "" ?: -1
-    dinner = httpPost client "/api/transfer" "{\"from\":2,\"to\":1,\"cents\":6240,\"note\":\"dinner split\"}" "" ?: -1
-    synth = httpPost client "/api/withdraw" "{\"account\":2,\"cents\":999900,\"note\":\"vintage synthesizer\"}" "" ?: -1
+    amelia = openAccount client "Amelia Chen"
+    marcus = openAccount client "Marcus Webb"
+    priya = openAccount client "Priya Sharma"
+    salary = deposit client 1 425000 "March salary — Nimble Robotics"
+    invoice = deposit client 2 198025 "freelance invoice #4021"
+    grant = deposit client 3 360000 "research grant Q1"
+    rent = post client "/api/withdraw" "{\"account\":1,\"cents\":185000,\"note\":\"rent — 12 Fern St\"}"
+    dinner = post client "/api/transfer" "{\"from\":2,\"to\":1,\"cents\":6240,\"note\":\"dinner split\"}"
+    synth = post client "/api/withdraw" "{\"account\":2,\"cents\":999900,\"note\":\"vintage synthesizer\"}"
     print "[http] open=${amelia}/${marcus}/${priya} deposit=${salary}/${invoice}/${grant} rent=${rent} transfer=${dinner} overdraft=${synth}\n--- GET ${accountsPath} ---\n${fetch client accountsPath}\n--- GET /api/activity ---\n${fetch client "/api/activity"}\n--- GET / (API only) ---\n${fetch client "/"}"
 
 // Playwright hold: while the configured marker exists the server keeps serving.
@@ -78,24 +89,24 @@ serveListening session port server =
     print "┌────┬──────────────┬───────────┐"
     table 1 (satAdd (perform Ledger::Store.count ()) 1)
     _held = hold ()
-    _stopped = httpStopServer server ?: -1
-    _closed = Ledger::closeSession session
+    _closed = stopServing session server
     perform Metrics::MetricsFx.total ()
 
-listenFailed session server message =
+// Stop the server, then the storage actor it served.
+stopServing session server =
     _stopped = httpStopServer server ?: -1
-    _closed = Ledger::closeSession session
-    _report = print "Talon server could not listen: ${message}"
+    Ledger::closeSession session
+
+// Report a boot failure and exit 1, once `closeSession` has run for it.
+failed _closed message =
+    _report = print message
     1
 
 serve : Ledger::Session -> int -> int ! [Ledger::Store, Metrics::MetricsFx, Api::Audit, div]
 serve session port = match httpCreateServer port "127.0.0.1"
-    Error message =>
-        _closed = Ledger::closeSession session
-        _report = print "Talon server could not bind: ${message}"
-        1
+    Error message => failed (Ledger::closeSession session) "Talon server could not bind: ${message}"
     Success server => match httpListen server handleRequest
-        Error message => listenFailed session server message
+        Error message => failed (stopServing session server) "Talon server could not listen: ${message}"
         Success _ => serveListening session port server
 
 // SQLite and audit handlers compose around the same serving callback.

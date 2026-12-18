@@ -4,6 +4,9 @@
 
 namespace todo;
 
+fn adminAt(seeds, method, route, body) = TodoHarness::routeOver(seeds, TodoHarness::admin(), method, route, body)
+fn adminRoute(method, route, body) = adminAt(TodoHarness::empty(), method, route, body)
+fn statusIs(label, reply, code) = checkAll(label, [reply.status == code])
 
 module EdgeCases {
     // The list collection's route, and list 2's own.
@@ -12,7 +15,7 @@ module EdgeCases {
 
     /// POST /api/TodoLists: 201, a Location header, the bare new id.
     export fn createListRouteCase() = {
-        let made = TodoHarness::route(TodoHarness::admin(), "POST", listsRoute,
+        let made = adminRoute("POST", listsRoute,
             "{\"title\":\"Shopping\"}")
         checkAll("201 with location and bare id body", [
             made.status == 201,
@@ -22,23 +25,30 @@ module EdgeCases {
         ])
     }
 
-    /// GET /api/TodoLists: 200 with the whole view; 401 when anonymous,
-    /// because the endpoint group calls RequireAuthorization().
+    /// GET /api/TodoLists: 200 with the whole view; 401 when anonymous;
+    /// purge answers 200 for admins and 403 for non-admin users.
     export fn getListsRouteCase() = {
-        let view = TodoHarness::route(TodoHarness::admin(), "GET", listsRoute, "")
+        let view = adminAt(TodoHarness::milkStore(false), "GET", listsRoute, "")
         checkAll("200 json view", [
             view.status == 200,
             contains(view.partialBody, "\"priorities\":[{\"id\":0,\"name\":\"None\"}"),
             contains(view.partialBody, "\"colours\":[{\"code\":\"#E05C4D\",\"name\":\"Red\"}"),
-            contains(view.partialBody, "\"lists\":[]")
+            contains(view.partialBody, "\"title\":\"Milk\"")
         ])
+        let purged = adminAt(TodoHarness::milkStore(false), "POST", "/api/TodoLists/purge", "")
+        let forbidden = TodoHarness::routeOver(TodoHarness::milkStore(false), TodoHarness::user(), "POST", "/api/TodoLists/purge", "")
         let denied = TodoHarness::route(TodoHarness::anonymous(), "GET", listsRoute, "")
-        checkAll("anonymous 401", [denied.status == 401])
+        checkAll("purge 200, non-admin 403, anonymous 401", [
+            purged.status == 200,
+            purged.partialBody == "{\"purged\":1}",
+            forbidden.status == 403,
+            denied.status == 401
+        ])
     }
 
     /// POST an invalid list: 400 with the validation problem details.
     export fn invalidListRouteCase() = {
-        let broken = TodoHarness::route(TodoHarness::admin(), "POST", listsRoute,
+        let broken = adminRoute("POST", listsRoute,
             "{\"title\":\"\",\"colour\":\"#HotPink\"}")
         checkAll("400 problem details collect every failure", [
             broken.status == 400,
@@ -51,57 +61,61 @@ module EdgeCases {
     /// PUT /api/TodoLists/{id}: 400 when the ids disagree, 204 when they
     /// agree, 404 when the list is missing; DELETE answers 204 or 404.
     export fn updateAndDeleteListRouteCase() = {
-        let lists = [TodoHarness::seedList(2, "Savings", "#AB47BC")]
-        let put = fn(path, body) => TodoHarness::routeOver(lists, [], TodoHarness::admin(), "PUT", path, body)
-        let delete = fn(path) => TodoHarness::routeOver(lists, [], TodoHarness::admin(), "DELETE", path, "")
+        let seeds = TodoHarness::listsOnly([TodoHarness::seedList(2, "Savings", "#AB47BC")])
+        let put = fn(path, body) => adminAt(seeds, "PUT", path, body)
+        let delete = fn(path) => adminAt(seeds, "DELETE", path, "")
         let mismatch = put(listTwoRoute, "{\"id\":3,\"title\":\"Ghost\"}")
-        checkAll("id mismatch is a 400", [mismatch.status == 400])
+        statusIs("id mismatch is a 400", mismatch, 400)
         let ok = put(listTwoRoute, "{\"id\":2,\"title\":\"Banking\"}")
         checkAll("matching ids update with 204 and no body", [
             ok.status == 204,
             isEmpty(ok.partialBody)
         ])
         let ghost = put("/api/TodoLists/9", "{\"id\":9,\"title\":\"Ghost\"}")
-        checkAll("updating a missing list is a 404", [ghost.status == 404])
+        statusIs("updating a missing list is a 404", ghost, 404)
         let removed = delete(listTwoRoute)
-        checkAll("delete answers 204", [removed.status == 204])
+        statusIs("delete answers 204", removed, 204)
         let absent = delete("/api/TodoLists/9")
-        checkAll("deleting a missing list is a 404", [absent.status == 404])
+        statusIs("deleting a missing list is a 404", absent, 404)
     }
 
     /// The item routes: POST 201, PUT/PATCH 204, DELETE 204, and the
     /// pagination query on GET.
     export fn itemRoutesCase() = {
-        let made = TodoHarness::route(TodoHarness::admin(), "POST", "/api/TodoItems",
+        let made = adminRoute("POST", "/api/TodoItems",
             "{\"listId\":1,\"title\":\"Milk\"}")
         checkAll("201 with item location", [
             made.status == 201,
             contains(made.headers, "Location: /api/TodoItems/1\r\n")
         ])
-        let lists = [TodoHarness::seedList(1, "Shopping", "#78909C")]
-        let items = [TodoHarness::seedItem(1, 1, "Milk", false)]
-        let detail = TodoHarness::routeOver(lists, items, TodoHarness::admin(), "PATCH",
-            "/api/TodoItems/UpdateDetail/1", "{\"id\":1,\"listId\":1,\"priority\":2,\"note\":\"soon\"}")
-        let stray = TodoHarness::route(TodoHarness::admin(), "PATCH",
-            "/api/TodoItems/UpdateDetail/1", "{\"id\":1,\"listId\":1,\"priority\":2,\"note\":\"soon\"}")
-        let done = TodoHarness::routeOver(lists, items, TodoHarness::admin(), "PUT",
-            "/api/TodoItems/1", "{\"id\":1,\"title\":\"Milk\",\"done\":true}")
-        let gone = TodoHarness::routeOver(lists, items, TodoHarness::admin(), "DELETE", "/api/TodoItems/1", "")
+        let seeds = TodoHarness::milkStore(false)
+        let path = "/api/TodoItems/UpdateDetail/1"
+        let body = "{\"id\":1,\"listId\":1,\"priority\":2,\"note\":\"soon\"}"
+        let detail = adminAt(seeds, "PATCH", path, body)
+        let stray = adminRoute("PATCH", path, body)
+        let done = adminAt(seeds, "PUT", "/api/TodoItems/1", "{\"id\":1,\"title\":\"Milk\",\"done\":true}")
+        let gone = adminAt(seeds, "DELETE", "/api/TodoItems/1", "")
         checkAll("patch update detail 204, put 204, delete 204, missing 404", [
             detail.status == 204,
             stray.status == 404,
             done.status == 204,
             gone.status == 204
         ])
-        let paged = TodoHarness::route(TodoHarness::admin(), "GET",
-            "/api/TodoItems?listId=1&pageNumber=1&pageSize=10", "")
+        let paged = adminRoute("GET",
+            "/api/TodoItems?listId=1&pageNumber=1&pageSize=10&badparam", "")
         checkAll("pagination query answers the page json", [
             paged.status == 200,
             contains(paged.partialBody, "\"totalCount\":0"),
             contains(paged.partialBody, "\"hasPreviousPage\":false"),
             contains(paged.partialBody, "\"hasNextPage\":false")
         ])
-        let unknown = TodoHarness::route(TodoHarness::admin(), "GET", "/api/Nope", "")
-        checkAll("unknown routes 404", [unknown.status == 404])
+        forEachList([
+            { label: "unknown route 404", method: "GET", path: "/api/Nope", body: "", code: 404 },
+            { label: "list detail route 404", method: "PATCH", path: "/api/TodoLists/UpdateDetail/1", body: "{}", code: 404 },
+            { label: "item purge route 404", method: "POST", path: "/api/TodoItems/purge", body: "", code: 404 },
+            { label: "extra segment 404", method: "GET", path: "/api/TodoLists/1/extra", body: "", code: 404 },
+            { label: "unsupported verb 405", method: "PATCH", path: listsRoute, body: "", code: 405 },
+            { label: "non-numeric id 400", method: "DELETE", path: "/api/TodoLists/notanumber", body: "", code: 400 }
+        ], fn(row) => statusIs(row.label, adminRoute(row.method, row.path, row.body), row.code))
     }
 }

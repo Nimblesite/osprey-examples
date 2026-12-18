@@ -1,0 +1,9 @@
+{
+  "default_threshold": 90,
+  "projects": {
+    "src/osprey/examples/cleanarch_todo/src": 97,
+    "src/osprey/examples/cleanarch_todo/test": 96,
+    "src/osprey/examples/talon/backend/domain": 97,
+    "src/osprey/examples/talon/backend/test": 92
+  }
+}

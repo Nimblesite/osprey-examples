@@ -1,0 +1,4 @@
+[project]
+name = "api-browser"
+source_roots = [".", "shared"]
+entry = "api_browser.osp"

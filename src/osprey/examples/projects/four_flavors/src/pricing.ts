@@ -1,4 +1,5 @@
 // osprey: namespace=shop
+// osprey: flavor=typescript
 // osprey: module=Pricing
 /** Prices, built from a module in each of the other three flavors. */
 import { cents } from "./units";

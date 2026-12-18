@@ -13,35 +13,31 @@ module Gpu {
         Error { message: message } => Error { message: toString(message) }
     }
 
+    fn backendError(fault) = Error { message: "${fault.operation}: ${fault.message}" }
+
     /// Runs `work` with every `Tensor` operation answered on GPU buffers.
     export fn onGpu(work) = {
         handle static Tensor<GpuBuffer<float32>> {
             build n f => {
-                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
-                match gpuIota(n) {
-                    Success { value } => answered(gpuMap(value, f))
-                    Error { message: message } => Error { message: toString(message) }
-                }
+                handle GpuBackend { fail fault => backendError(fault) }
+                andThen(answered(gpuIota(n)), fn(indices) => answered(gpuMap(indices, f)))
             }
             get b i => gpuGet(b, i) ?: toFloat32(0.0)
             length b => gpuLength(b)
             zipWith a b f => {
-                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
+                handle GpuBackend { fail fault => backendError(fault) }
                 answered(gpuZipWith(a, b, f))
             }
             reduce b seed f => {
-                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
+                handle GpuBackend { fail fault => backendError(fault) }
                 answered(gpuFold(b, seed, f))
             }
             indexOf b x => {
-                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
-                match gpuIota(gpuLength(b)) {
-                    Success { value } => match gpuMap(value, fn(i) => hit(gpuGet(b, i) ?: toFloat32(0.0), x, i, gpuLength(b))) {
-                        Success { value } => answered(gpuFold(value, gpuLength(b), minI))
-                        Error { message: message } => Error { message: toString(message) }
-                    }
-                    Error { message: message } => Error { message: toString(message) }
-                }
+                handle GpuBackend { fail fault => backendError(fault) }
+                let size = gpuLength(b)
+                let hits = andThen(answered(gpuIota(size)), fn(indices) => answered(gpuMap(indices, fn(i) =>
+                    hit(gpuGet(b, i) ?: toFloat32(0.0), x, i, size))))
+                andThen(hits, fn(values) => answered(gpuFold(values, size, minI)))
             }
             matMul a b rows inner cols => answered(gpuMatMul(a, b, rows, inner, cols))
             fromList xs => answered(toGpu(xs))

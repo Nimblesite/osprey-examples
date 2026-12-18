@@ -1,4 +1,5 @@
 // osprey: namespace=shop
+// osprey: flavor=typescript
 import { price } from "./pricing";
 
 /** A zero divisor answers zero, so a price never fails. */

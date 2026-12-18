@@ -1,77 +1,317 @@
 #!/usr/bin/env bash
 # Every example's checks against one compiler, under GC and ARC [EXAMPLES-SUITE]: each program builds with
-# warnings as errors, each golden matches byte for byte and each suite passes. Osprey runs the same script against
-# its own build as the examples canary, so a compiler change that breaks an example is caught before it merges.
-# Usage: scripts/test.sh COMPILER [example...]. With no example, every one runs. Prints "<n> checks, 0 failed".
+# warnings as errors, each golden matches byte for byte, each suite passes with coverage, and each server E2E
+# journey passes. Osprey runs the same script against its own build as the examples canary [EXAMPLES-CANARY].
+# Usage: scripts/test.sh [--build | --run-cached] COMPILER [example...].
+#   --build      Phase 1: compile native binaries, pre-build test suites into target/test-cache and check host targets.
+#   --run-cached Phase 2: execute goldens, suites (with coverage) and E2E journeys on Phase 1 cached builds (no rebuild).
+#   (default)    Build and run everything; prints "<n> checks, 0 failed". Set FAIL_FAST=1 to stop on first failure.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
+mode=all
+case "${1:-}" in
+    --build) mode=build; shift ;;
+    --run-cached) mode=run; shift ;;
+esac
 osprey=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 shift
 examples=$here/src/osprey/examples
 out=$here/target/examples
+test_cache=${OSPREY_TEST_CACHE_DIR:-$here/target/test-cache}
+coverage_dir=${OSPREY_COVERAGE_DIR:-}
 all=(ast_map cleanarch_todo cms graphics handlers ios profiling projects statefulhttp talon tensor_backends tui)
 [ "$#" -gt 0 ] || set -- "${all[@]}"
 checks=0 failed=0
 
-# One named check: its command's output is kept and shown only when it fails.
+# One named check: output is captured and shown only when it fails.
 check() {
     local name=$1 log
     shift
     checks=$((checks + 1))
-    if log=$("$@" 2>&1); then echo "PASS $name"; else failed=$((failed + 1)); printf 'FAIL %s\n%s\n' "$name" "$log"; fi
+    if log=$("$@" 2>&1); then
+        echo "PASS $name"
+    else
+        failed=$((failed + 1))
+        printf 'FAIL %s\n%s\n' "$name" "$log"
+        if [ "${FAIL_FAST:-0}" = 1 ]; then
+            echo "$checks checks, $failed failed"
+            exit 1
+        fi
+    fi
 }
 
-# A program or project builds to a native binary with every warning an error.
-builds() { "$osprey" "$1" --compile --warnings-as-errors --quiet --memory="$2" -o "$out/$(basename "$1").$2"; }
+bin_of() { printf '%s/%s.%s' "$out" "$1" "$2"; }
 
-# A program or project prints its golden byte for byte.
-prints() {
-    local got
-    got=$("$osprey" "$1" --run --quiet --memory="$3") || return 1
-    diff <(printf '%s\n' "$got") <(cat "$2")
+# Compile a program or project to a native binary with every warning an error.
+builds() { "$osprey" "$1" --compile --warnings-as-errors --quiet --memory="$2" -o "$(bin_of "$3" "$2")"; }
+
+# Run a compiled binary and diff its stdout byte for byte against a golden file.
+diff_bin() {
+    local bin=$1 golden=$2 got
+    [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
+    got=$("$bin") || return 1
+    diff -u <(printf '%s\n' "$got") <(cat "$golden")
 }
 
-# An `osprey test` suite passes, and runs at least one test.
-passes() {
-    local report
-    report=$(cd "$1" && "$osprey" test . --memory="$2") || { printf '%s\n' "$report"; return 1; }
+# Run a compiled binary and compare its stdout to an expected literal string.
+expect_bin() {
+    local bin=$1 expected=$2 got
+    [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
+    got=$("$bin") || return 1
+    diff -u <(printf '%s\n' "$got") <(printf '%s\n' "$expected")
+}
+
+# Run a program (compiling first in build/all modes, reusing the cached binary in run mode).
+golden_program() {
+    local label=$1 src=$2 golden=$3 mem=$4 key=$5
+    if [ "$mode" != run ]; then check "$label builds [$mem]" builds "$src" "$mem" "$key"; fi
+    if [ "$mode" != build ]; then check "$label golden [$mem]" diff_bin "$(bin_of "$key" "$mem")" "$golden"; fi
+}
+
+# Pre-build an `osprey test` suite into target/test-cache with coverage instrumentation (Phase 1).
+prebuild_suite() {
+    local dir=$1 mem=$2
+    mkdir -p "$test_cache" || return 1
+    (cd "$dir" && OSPREY_TEST_CACHE_DIR="$test_cache" "$osprey" test . --memory="$mem" --filter build-only --coverage-json "$test_cache/build-only.json" >/dev/null) || return 1
+    printf '%s' "$PATH" > "$test_cache/path" || return 1
+}
+
+# Run an `osprey test` suite, verifying zero recompilation in --run-cached mode and writing coverage JSON.
+run_suite() {
+    local dir=$1 mem=$2 cov_name=$3 report before=0 after=0
+    local extra=()
+    if [ -n "$coverage_dir" ]; then
+        mkdir -p "$coverage_dir" || return 1
+        extra+=(--coverage-json "$coverage_dir/${cov_name}-${mem}.json")
+    fi
+    if [ "$mode" = run ]; then
+        [ -d "$test_cache" ] || { echo "missing cached test directory: $test_cache"; return 1; }
+        if [ -f "$test_cache/path" ]; then
+            local saved_path
+            saved_path=$(cat "$test_cache/path") || return 1
+            export PATH="$saved_path"
+        fi
+        before=$(find "$test_cache" -name 'suite-*.out' | wc -l | tr -d ' ')
+        [ "$before" -gt 0 ] || { echo "no pre-built test binaries in $test_cache"; return 1; }
+        report=$(cd "$dir" && OSPREY_TEST_CACHE_DIR="$test_cache" "$osprey" test . --memory="$mem" "${extra[@]}") || { printf '%s\n' "$report"; return 1; }
+        after=$(find "$test_cache" -name 'suite-*.out' | wc -l | tr -d ' ')
+        [ "$after" -eq "$before" ] || { echo "cached test run rebuilt a suite binary ($before -> $after)"; return 1; }
+    else
+        report=$(cd "$dir" && OSPREY_TEST_CACHE_DIR="$test_cache" "$osprey" test . --memory="$mem" "${extra[@]}") || { printf '%s\n' "$report"; return 1; }
+    fi
     grep -E '^# tests=([1-9][0-9]*) passed=\1 failed=0 skipped=0$' <<<"$report" || { printf '%s\n' "$report"; return 1; }
 }
 
-ast_map() { check "ast_map" make -C "$here" --no-print-directory _ast-map OSPREY="$osprey"; }
-cleanarch_todo() { for m in gc arc; do check "cleanarch_todo suite [$m]" passes "$examples/cleanarch_todo/test" "$m"; done; }
+fetch_ast_td() {
+    mkdir -p "$here/target/osprey" "$here/target/ast-map/probes" || return 1
+    if [ -n "${OSPREY_AST:-}" ]; then
+        cp "$OSPREY_AST" "$here/target/osprey/ast.td" || return 1
+    elif [ ! -s "$here/target/osprey/ast.td" ]; then
+        local tag
+        tag=$(tr -d '[:space:]' < "$here/scripts/osprey-version") || return 1
+        curl -fsSL -o "$here/target/osprey/ast.td" "https://raw.githubusercontent.com/Nimblesite/osprey/$tag/src/toolchain/schemas/ast.td" || return 1
+    fi
+}
+
+run_ast_map_bin() {
+    local bin=$1 log last
+    [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
+    mkdir -p "$here/target/ast-map/probes" || return 1
+    [ -s "$here/target/osprey/ast.td" ] || fetch_ast_td || return 1
+    log=$(cd "$here" && OSPREY_BIN="$osprey" "$bin") || { printf '%s\n' "$log"; return 1; }
+    last=$(printf '%s\n' "$log" | tail -n 1)
+    grep -qE ' 0 problems$' <<<"$last" || { printf '%s\n' "$log"; return 1; }
+    cp "$examples/ast_map/map/index.html" "$examples/ast_map/map/map.css" "$examples/ast_map/map"/*.js "$here/target/ast-map/" || return 1
+}
+
+ast_map() {
+    if [ "$mode" != run ]; then
+        check "ast_map ast.td ready" fetch_ast_td
+        for m in gc arc; do check "ast_map builds [$m]" builds "$examples/ast_map/map/ast-map.py" "$m" ast_map; done
+    fi
+    if [ "$mode" != build ]; then
+        for m in gc arc; do check "ast_map 0 problems [$m]" run_ast_map_bin "$(bin_of ast_map "$m")"; done
+    fi
+}
+
+cleanarch_todo() {
+    for m in gc arc; do
+        if [ "$mode" != run ]; then
+            check "cleanarch_todo builds [$m]" builds "$examples/cleanarch_todo" "$m" cleanarch_todo
+            check "cleanarch_todo suite builds [$m]" prebuild_suite "$examples/cleanarch_todo/test" "$m"
+        fi
+        if [ "$mode" != build ]; then
+            check "cleanarch_todo suite [$m]" run_suite "$examples/cleanarch_todo/test" "$m" cleanarch_todo
+        fi
+    done
+}
+
 # The Git CMS API journey under GC and ARC, serving a stand-in for Osprey Native's editor build [CMS-E2E].
-cms_journey() { CMS_EDITOR_DIR="$examples/cms/tests/editor-shell" OSPREY="$osprey" node "$examples/cms/tests/e2e.mjs"; }
+cms_journey() {
+    CMS_EDITOR_DIR="$examples/cms/tests/editor-shell" \
+    CMS_BIN_GC="$(bin_of cms gc)" \
+    CMS_BIN_ARC="$(bin_of cms arc)" \
+    OSPREY="$osprey" \
+    node "$examples/cms/tests/e2e.mjs"
+}
+
 cms() {
-    for m in gc arc; do check "cms builds [$m]" builds "$examples/cms" "$m"; done
-    check "cms API journey [gc, arc]" cms_journey
+    if [ "$mode" != run ]; then
+        for m in gc arc; do check "cms builds [$m]" builds "$examples/cms" "$m" cms; done
+    fi
+    if [ "$mode" != build ]; then
+        check "cms API journey [gc, arc]" cms_journey
+    fi
 }
+
 graphics() {
-    for scene in character kali opal; do check "graphics $scene builds" "$osprey" "$examples/graphics/$scene" --check --warnings-as-errors --quiet; done
+    if [ "$mode" != run ]; then
+        for scene in character kali opal; do
+            for m in gc arc; do
+                check "graphics $scene checks [$m]" "$osprey" "$examples/graphics/$scene" --check --warnings-as-errors --quiet --memory="$m"
+            done
+        done
+    fi
 }
+
 handlers() {
-    local golden program
+    local golden program base ext
     for golden in "$examples"/handlers/*.expectedoutput; do
-        for program in "${golden%.expectedoutput}".osp "${golden%.expectedoutput}".ospml; do
-            for m in gc arc; do check "handlers $(basename "$program") [$m]" prints "$program" "$golden" "$m"; done
+        base=$(basename "${golden%.expectedoutput}")
+        for ext in osp ospml; do
+            program="${golden%.expectedoutput}.$ext"
+            for m in gc arc; do
+                golden_program "handlers ${base}.${ext}" "$program" "$golden" "$m" "handlers_${base}_${ext}"
+            done
         done
     done
-    check "handlers staging-scope.osp builds" builds "$examples/handlers/staging-scope.osp" gc
+    for m in gc arc; do
+        if [ "$mode" != run ]; then check "handlers staging-scope.osp builds [$m]" builds "$examples/handlers/staging-scope.osp" "$m" handlers_staging_scope; fi
+        if [ "$mode" != build ]; then check "handlers staging-scope.osp runs [$m]" expect_bin "$(bin_of handlers_staging_scope "$m")" "static=1 dynamic=1"; fi
+    done
 }
-ios() { check "ios app builds for macOS" "$osprey" "$examples/ios/app.osp" --check --target=macos --warnings-as-errors --quiet; }
-profiling() { for p in busy words; do check "profiling $p.osp builds" builds "$examples/profiling/$p.osp" arc; done; }
+
+ios() {
+    if [ "$mode" != run ]; then
+        for target in macos ios-sim ios; do
+            check "ios app checks [$target]" "$osprey" "$examples/ios/app.osp" --check --target="$target" --memory=arc --warnings-as-errors --quiet
+        done
+    fi
+}
+
+check_words_arc_leaks() {
+    local bin=$1 log
+    [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
+    log=$(OSPREY_ARC_DEBUG=1 "$bin" 2>&1) || { printf '%s\n' "$log"; return 1; }
+    if ! { grep -qF "characters: 488894" <<<"$log" && grep -qF "0 live objects" <<<"$log"; }; then
+        printf '%s\n' "$log"
+        return 1
+    fi
+}
+
+profiling() {
+    for m in gc arc; do
+        if [ "$mode" != run ]; then
+            for p in busy words; do check "profiling $p.osp builds [$m]" builds "$examples/profiling/$p.osp" "$m" "profiling_$p"; done
+        fi
+        if [ "$mode" != build ]; then
+            check "profiling words.osp runs [$m]" expect_bin "$(bin_of profiling_words "$m")" "characters: 488894"
+        fi
+    done
+    if [ "$mode" != build ]; then
+        check "profiling words.osp ARC 0 live objects" check_words_arc_leaks "$(bin_of profiling_words arc)"
+    fi
+}
+
 projects() {
-    for m in gc arc; do check "four_flavors prints [$m]" prints "$examples/projects/four_flavors" "$examples/projects/four_flavors/expectedoutput" "$m"; done
+    for m in gc arc; do
+        golden_program "four_flavors" "$examples/projects/four_flavors" "$examples/projects/four_flavors/expectedoutput" "$m" four_flavors
+    done
 }
-statefulhttp() { for p in server tui; do check "statefulhttp $p.osp builds" builds "$examples/statefulhttp/$p.osp" gc; done; }
+
+statefulhttp_journey() {
+    STATEFULHTTP_BIN_GC="$(bin_of statefulhttp_server gc)" \
+    STATEFULHTTP_BIN_ARC="$(bin_of statefulhttp_server arc)" \
+    OSPREY="$osprey" \
+    node "$here/scripts/test-statefulhttp.mjs"
+}
+
+statefulhttp() {
+    if [ "$mode" != run ]; then
+        for m in gc arc; do
+            check "statefulhttp server builds [$m]" builds "$examples/statefulhttp/server.osp" "$m" statefulhttp_server
+            check "statefulhttp client builds [$m]" builds "$examples/statefulhttp/client" "$m" statefulhttp_client
+        done
+    fi
+    if [ "$mode" != build ]; then
+        check "statefulhttp HTTP E2E [gc, arc]" statefulhttp_journey
+    fi
+}
+
+run_talon_golden() {
+    local bin=$1 rc=0
+    rm -f /tmp/talon_bank.db /tmp/talon_bank.hold
+    diff_bin "$bin" "$examples/talon/backend/expectedoutput" || rc=$?
+    rm -f /tmp/talon_bank.db /tmp/talon_bank.hold
+    return "$rc"
+}
+
 talon() {
-    for m in gc arc; do check "talon backend suite [$m]" passes "$examples/talon/backend/test" "$m"; done
-    check "talon backend builds" builds "$examples/talon/backend" gc
+    for m in gc arc; do
+        if [ "$mode" != run ]; then
+            check "talon backend builds [$m]" builds "$examples/talon/backend" "$m" talon_backend
+            check "talon backend suite builds [$m]" prebuild_suite "$examples/talon/backend/test" "$m"
+        fi
+        if [ "$mode" != build ]; then
+            check "talon backend suite [$m]" run_suite "$examples/talon/backend/test" "$m" talon
+            check "talon backend golden [$m]" run_talon_golden "$(bin_of talon_backend "$m")"
+        fi
+    done
 }
+
+run_tensor_generate() {
+    local bin=$1 got
+    [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
+    got=$("$bin") || return 1
+    if ! { grep -qF "total 20.0" <<<"$got" && grep -qF "find 2" <<<"$got" && grep -qF "size 4 at 4.0" <<<"$got" && grep -qF "product 28.0 88.0" <<<"$got"; }; then
+        printf '%s\n' "$got"
+        return 1
+    fi
+    if [ "$(uname -s)" = Darwin ]; then
+        [ "$(grep -cF "product 28.0 88.0" <<<"$got")" -eq 2 ] || { printf '%s\n' "$got"; return 1; }
+    fi
+}
+
+run_tensor_py_generate() {
+    local bin=$1 got
+    [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
+    got=$("$bin") || return 1
+    grep -qF "lists 11.0 22.0" <<<"$got" || { printf '%s\n' "$got"; return 1; }
+    if [ "$(uname -s)" = Darwin ]; then
+        grep -qF "device 2.0 4.0" <<<"$got" || { printf '%s\n' "$got"; return 1; }
+    fi
+}
+
 tensor_backends() {
-    for p in generate train python/generate; do check "tensor_backends $p builds" "$osprey" "$examples/tensor_backends/$p" --check --warnings-as-errors --quiet; done
+    for m in gc arc; do
+        if [ "$mode" != run ]; then
+            check "tensor_backends generate builds [$m]" builds "$examples/tensor_backends/generate" "$m" tensor_generate
+            check "tensor_backends train builds [$m]" builds "$examples/tensor_backends/train" "$m" tensor_train
+            check "tensor_backends python/generate builds [$m]" builds "$examples/tensor_backends/python/generate" "$m" tensor_py_generate
+        fi
+        if [ "$mode" != build ]; then
+            check "tensor_backends train runs [$m]" expect_bin "$(bin_of tensor_train "$m")" "$(printf 'gate [2.0, 2.0]\nstep [0.0, 0.0]')"
+            check "tensor_backends generate runs [$m]" run_tensor_generate "$(bin_of tensor_generate "$m")"
+            check "tensor_backends python/generate runs [$m]" run_tensor_py_generate "$(bin_of tensor_py_generate "$m")"
+        fi
+    done
 }
-tui() { check "tui api_browser.osp builds" builds "$examples/tui/api_browser.osp" gc; }
+
+tui() {
+    if [ "$mode" != run ]; then
+        for m in gc arc; do check "tui api_browser.osp builds [$m]" builds "$examples/tui" "$m" tui; done
+    fi
+}
 
 mkdir -p "$out"
 for example in "$@"; do
