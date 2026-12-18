@@ -5,8 +5,8 @@
 namespace todo;
 
 
-/// A candidate repair of a title.
-type TitleFix = Trimmed | CutShort
+/// The original request and the candidate repairs.
+type Repair = AsSent | Trimmed | CutShort | DefaultColour
 
 /// What-if questions over the real pipeline.
 module TodoProbe {
@@ -20,10 +20,9 @@ module TodoProbe {
 
     /// Which fix makes `request` valid? One answer per fix in `fixes()` order.
     /// Validation still collects every failure in each case.
-    export fn whichFixesWork(request) = eachCase([fn(sent) => sent, fn(sent) => retitled(sent, Trimmed),
-        fn(sent) => retitled(sent, CutShort), recoloured], fn(fix) => {
+    export fn whichFixesWork(request) = eachCase(repairs(), fn(fix) => {
         handle Rules {
-            candidate sent => fix(sent)
+            candidate sent => repaired(sent, fix)
         }
         dryRun(request)
     })
@@ -41,7 +40,14 @@ module TodoProbe {
     export fn principals() = [anonymous(), member(), administrator()]
 
     /// The fixes `whichFixesWork` tries, in order.
-    export fn fixes() = ["as sent", "title trimmed", "title cut to 200 characters", "default colour"]
+    export fn fixes() = mapList(repairs(), fn(fix) => match fix {
+        AsSent => "as sent"
+        Trimmed => "title trimmed"
+        CutShort => "title cut to 200 characters"
+        DefaultColour => "default colour"
+    })
+
+    fn repairs() = [AsSent, Trimmed, CutShort, DefaultColour]
 
     /// The page shapes `pagePlan` reads, in order.
     export fn shapes() = ["page 1 of 5", "page 2 of 5", "page 1 of 10", "page 1 of 50"]
@@ -78,22 +84,22 @@ module TodoProbe {
 
     fn shaped(query, number, size) = ItemQuery { listId: query.listId, pageNumber: number, pageSize: size }
 
-    fn retitled(request, fix) = match request {
-        CreateList { list } => CreateList { list: list { title: fixed(fix, list.title) } }
-        UpdateList { edit } => UpdateList { edit: edit { title: fixed(fix, edit.title) } }
-        CreateItem { item } => CreateItem { item: item { title: fixed(fix, item.title) } }
-        UpdateItem { edit } => UpdateItem { edit: edit { title: fixed(fix, edit.title) } }
+    fn repaired(request, fix) = match request {
+        CreateList { list } => CreateList { list: fixedList(list, fix) }
+        UpdateList { edit } => UpdateList { edit: fixedList(edit, fix) }
+        CreateItem { item } => CreateItem { item: fixedItem(item, fix) }
+        UpdateItem { edit } => UpdateItem { edit: fixedItem(edit, fix) }
         _ => request
     }
 
-    fn fixed(fix, title) = match fix {
-        Trimmed => trim(title)
-        CutShort => take(title, 200)
+    fn fixedList(row, fix) = match fix {
+        DefaultColour => row { colour: "" }
+        _ => fixedItem(row, fix)
     }
 
-    fn recoloured(request) = match request {
-        CreateList { list } => CreateList { list: list { colour: "" } }
-        UpdateList { edit } => UpdateList { edit: edit { colour: "" } }
-        _ => request
+    fn fixedItem(row, fix) = match fix {
+        Trimmed => row { title: trim(row.title) }
+        CutShort => row { title: take(row.title, 200) }
+        _ => row
     }
 }
