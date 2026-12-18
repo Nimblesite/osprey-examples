@@ -1,17 +1,17 @@
 # osprey: flavor=python
 """[AST-COMPARE-MAP] Builds the data behind the AST comparison map.
 
-Reads Osprey's AST and the four generated models in docs/designs/ast-comparison, files every
+Reads Osprey's AST (target/osprey/ast.td) and the four generated models in models/, files every
 declaration and every variant of a split union under the concept that claims it in concepts.txt,
 and runs each probe through the Osprey compiler to prove what the concept's Osprey line says.
-Writes target/ast-map/data.js for the viewer and the tables in the comparison README.
+Writes target/ast-map/data.js for the viewer and the tables in the ast_map README.
 Any node no concept claims, node two concepts claim, line that matches no node or probe the
 compiler answers differently is a problem, and the last line counts them.
-Run: make ast-map (osprey scripts/ast-compare/map/ast-map.py --run)
+Run: make ast-map
 """
 
-CONCEPTS = "scripts/ast-compare/map/concepts.txt"
-MODELS = "docs/designs/ast-comparison"
+CONCEPTS = "src/osprey/examples/ast_map/map/concepts.txt"
+MODELS = "src/osprey/examples/ast_map/models"
 OUT = "target/ast-map"
 COMPILER = "\"${OSPREY_BIN:-osprey}\""
 LANGS = ["osprey", "python", "typescript", "csharp", "rust"]
@@ -233,7 +233,7 @@ def step(scan, raw, splits, strip):
 
 
 def model(lang):
-    return "src/toolchain/schemas/ast.td" if lang == "osprey" else f"{MODELS}/{lang}.td"
+    return "target/osprey/ast.td" if lang == "osprey" else f"{MODELS}/{lang}.td"
 
 
 def units(lang, rules):
@@ -465,7 +465,7 @@ def build():
     spec = foldList(lines(text(CONCEPTS)), Spec(entries=[], rules=[], feature="", concept="", errors=[]), read)
     nodes = foldList(LANGS, [], lambda acc, lang: listConcat(acc, nodes_of(lang, spec.rules)))
     found = proofs(spec.entries)
-    readme = f"{MODELS}/README.md"
+    readme = "src/osprey/examples/ast_map/README.md"
     tables = between(between(between(text(readme), "stats", shape_table(nodes)), "features", feature_table(spec, nodes)), "osprey", osprey_notes(spec, nodes))
     problems = listConcat(listConcat(listConcat(spec.errors, filing_problems(spec.rules, nodes)), proof_problems(spec, found)), listConcat(saved(f"{OUT}/data.js", data(spec, nodes, found)), saved(readme, tables)))
     summary = f"{len(nodes)} nodes filed under {len(filterList(spec.entries, lambda e: e.role == 'concept'))} concepts, {len(found)} probes run, {len(problems)} problems"

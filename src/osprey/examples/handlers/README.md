@@ -1,6 +1,6 @@
 # Algebraic effects: choose and reuse handlers
 
-Start with callable `handler` values, then explore control operations, return transformations, and static selection. Osprey Native's [bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md) and [mobile apps](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) apply the same forms to storage, auditing, rendering, and platform requests. The [effects guide](../../../toolchain/website/src/docs/algebraic-effects.md) explains each step.
+Start with callable `handler` values, then explore control operations, return transformations, and static selection. Osprey Native's [bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md) and [mobile apps](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) apply the same forms to storage, auditing, rendering, and platform requests. The [effects guide](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/website/src/docs/algebraic-effects.md) explains each step.
 
 
 Run from the repository root:
@@ -52,7 +52,7 @@ The ML spelling is in [handlers.ospml](handlers.ospml). You can also install a h
 | [Eff](handlers.eff) | `handler` with `effect Name k -> k person` | `with ada handle greet ()` |
 | [Effekt](handlers.effekt) | A function wrapping `try`/`with name` | `reading("Ada") { greet() }` |
 
-Effekt uses scoped computation blocks here; this is the same behavior, not a claim that its handler representation is identical to OCaml's records or Koka's functions. Osprey currently uses callable closures for handler values. The [effects spec](../../../../docs/specs/language/0017-AlgebraicEffects.md) defines the unified target; [the effects plan](../../../../docs/plans/safety/algebraic-effects-and-structured-concurrency.md) records what remains to implement.
+Effekt uses scoped computation blocks here; this is the same behavior, not a claim that its handler representation is identical to OCaml's records or Koka's functions. Osprey currently uses callable closures for handler values. The [effects spec](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0017-AlgebraicEffects.md) defines the unified target; [the effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/safety/algebraic-effects-and-structured-concurrency.md) records what remains to implement.
 
 ## Continuation semantics
 
@@ -70,7 +70,7 @@ Both commands now run the same behavior in every language. Osprey declares `cont
 | Return 0 without resuming | 0 | 0 |
 | Return 0 with an unreachable resume in another branch | 0 | 0 |
 
-An ordinary operation supplies a value and continues once. A `control` operation receives the continuation and may resume or abandon it. Unreachable code does not change that mode. Koka makes the same distinction explicit with `fun` and `ctl`; Osprey records it on the operation's declaration. See `[EFFECTS-HANDLER-ARMS]` and [the effects plan](../../../../docs/plans/safety/algebraic-effects-and-structured-concurrency.md) for the remaining implementation work.
+An ordinary operation supplies a value and continues once. A `control` operation receives the continuation and may resume or abandon it. Unreachable code does not change that mode. Koka makes the same distinction explicit with `fun` and `ctl`; Osprey records it on the operation's declaration. See `[EFFECTS-HANDLER-ARMS]` and [the effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/safety/algebraic-effects-and-structured-concurrency.md) for the remaining implementation work.
 
 ## Transforming the answer
 
@@ -122,7 +122,7 @@ while its `!e` annotation leaves the callback's requirements open, so the same
 relationship explicitly as `callback : () -> e ()` and `forward : e ()`.
 Osprey's version is a closed-program prototype: function types do not yet
 carry independently quantified rows, so the
-[row-polymorphism acceptance gate](../../../../docs/plans/safety/algebraic-effects-and-structured-concurrency.md)
+[row-polymorphism acceptance gate](https://github.com/Nimblesite/osprey/blob/main/docs/plans/safety/algebraic-effects-and-structured-concurrency.md)
 remains unfinished.
 
 ## Try the same helper at two stages
@@ -140,7 +140,7 @@ closed-program staging path through an open callback row; it does not establish
 independently published row-polymorphic signatures or dynamic control support
 on wasm.
 
-The same programs then derive signal dependencies, cache counter/cursor/status views, and refresh only affected views. Changing count rebuilds counter and status; changing cursor rebuilds cursor and status. An idle update retains every cached value and revision. The [reactive signals guide](../../../toolchain/website/src/docs/reactive-signals.md) describes the three cache operations.
+The same programs then derive signal dependencies, cache counter/cursor/status views, and refresh only affected views. Changing count rebuilds counter and status; changing cursor rebuilds cursor and status. An idle update retains every cached value and revision. The [reactive signals guide](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/website/src/docs/reactive-signals.md) describes the three cache operations.
 
 A checkout example derives an immutable quote from quantity and price signals. Quantity changes cross the free-delivery threshold; a price change updates both the total and delivery decision. An idle update retains the previous quote while earlier snapshots keep their original totals.
 

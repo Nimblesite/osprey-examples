@@ -1,6 +1,6 @@
 # Profiling
 
-The two programs the [profiler guide](../../../../docs/specs/tooling/0028-Profiler.md)
+The two programs the [profiler guide](https://github.com/Nimblesite/osprey/blob/main/docs/specs/tooling/0028-Profiler.md)
 and its walkthrough film run.
 
 | Program | What it shows |

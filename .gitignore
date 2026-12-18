@@ -1,0 +1,27 @@
+# Agent and editor state
+.deslop/
+.commandtree/
+.too_many_cooks/
+.playwright-mcp/
+.DS_Store
+.env
+.env.*
+
+# Everything the build, the tests and the compiler write
+/target/
+__pycache__/
+node_modules/
+.osprey/
+build/
+bin/
+obj/
+
+# Laid from the registry by scripts/osprey-packages.sh, never edited here
+/src/osprey/packages/express/
+/src/osprey/packages/json/
+/src/osprey/packages/.lock
+
+# Laid here by Osprey Native: the Talon app and the CMS editor, which build on these examples
+/src/osprey/examples/talon/app/
+/src/osprey/examples/talon/playwright-e2e-tests/
+/src/osprey/examples/cms/editor/

@@ -6,8 +6,8 @@ and recomputes the scene every frame in its own fixed-point arithmetic; a
 fragment shader shades every pixel from the parameter slots Osprey pushes into
 it.
 
-On macOS a scene compiles for the [Mac slice](../../../../docs/specs/compiler/iOSCodegen.md#the-mac-slice-ios-target-macos)
-and a Swift host links it, exactly as the [storage report](../macos/README.md)
+On macOS a scene compiles for the [Mac slice](https://github.com/Nimblesite/osprey/blob/main/docs/specs/compiler/iOSCodegen.md#the-mac-slice-ios-target-macos)
+and a Swift host links it, exactly as the [storage report](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/storage)
 and the iPhone apps do: Swift defines the six `osp_gfx_*` imports with
 `@_cdecl` and calls `osprey_main`. On Windows the native executable links the
 Direct3D 12 bridge, because no Windows host-library target exists.

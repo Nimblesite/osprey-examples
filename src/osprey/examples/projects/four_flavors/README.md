@@ -6,4 +6,4 @@ A **syntax flavor** is a way to write Osprey. This project imports between all f
 osprey src/osprey/examples/projects/four_flavors --run
 ```
 
-prints `price=770`: seven dollars in cents, with ten percent tax, rounded down to a multiple of five. The entry installs an `Arith` handler for the remainder and integer division the other modules perform. `make test` runs it under GC and ARC through `project_e2e.rs` ([FLAVOR-TS-INTEROP](../../../../../docs/specs/language/0054-TypeScriptFlavorSyntax.md)).
+prints `price=770`: seven dollars in cents, with ten percent tax, rounded down to a multiple of five. The entry installs an `Arith` handler for the remainder and integer division the other modules perform. `make test` runs it under GC and ARC through `project_e2e.rs` ([FLAVOR-TS-INTEROP](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0054-TypeScriptFlavorSyntax.md)).

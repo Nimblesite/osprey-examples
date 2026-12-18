@@ -9,7 +9,7 @@ Task server and terminal client using value effects for storage, metrics, persis
 
 A self-contained, deterministic version (server + scripted client in one
 process, exercised by CI) lives at
-[`../../tests/regressions/effects/http_state_levels.test.osp`](../../tests/regressions/effects/http_state_levels.test.osp).
+[`../../tests/regressions/effects/http_state_levels.test.osp`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/regressions/effects/http_state_levels.test.osp).
 
 ## Run it
 
@@ -29,4 +29,4 @@ handler and its `perform`s resolve to the server's handlers) and **across fiber
 boundaries** (an effect performed in a `spawn`ed fiber is handled in the
 spawner). Swap the handlers in `main` and the same routes/UI run against a mock
 — the logic above never changes. See
-[`docs/specs/language/0017-AlgebraicEffects.md`](../../../../docs/specs/language/0017-AlgebraicEffects.md).
+[`docs/specs/language/0017-AlgebraicEffects.md`](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0017-AlgebraicEffects.md).

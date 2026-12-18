@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# [AST-COMPARE] Regenerates docs/designs/ast-comparison/*.td from each language's real
+# [AST-COMPARE] Regenerates models/*.td from each language's real
 # compiler and verifies each against that compiler parsing real code. Fails on any
 # mismatch. Needs python3, node, dotnet (SDK in csharp/global.json), rustc and cargo.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-HERE=$ROOT/scripts/ast-compare
-OUT=$ROOT/docs/designs/ast-comparison
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/../../../.." && pwd)
+OUT=$HERE/models
 WORK=$ROOT/target/ast-compare
 TS_VERSION=6.0.3
 # dotnet/dotnet commit whose Roslyn sources are the C# corpus.
@@ -57,8 +57,7 @@ rust() {
 }
 rust
 
-for f in "$OUT"/*.td "$ROOT/src/toolchain/schemas/ast.td"; do
+for f in "$OUT"/*.td; do
   npx --yes typediagram@0.13.0 --to rust "$f" > /dev/null
   echo "parsed $f"
 done
-make -C "$ROOT" ast-map

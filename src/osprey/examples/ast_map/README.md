@@ -1,12 +1,14 @@
 # Osprey's AST next to Python, TypeScript, C# and Rust [AST-COMPARE]
 
 Osprey's AST is declared in typeDiagram at
-[src/toolchain/schemas/ast.td](../../../src/toolchain/schemas/ast.td). Each file in this folder
+[src/toolchain/schemas/ast.td](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/schemas/ast.td). Each file in [models](models)
 holds another language's AST, generated from that language's **own compiler** and then checked
 against the same compiler parsing real code. No `.td` here is written by hand.
 
-`make ast-compare` ([scripts/ast-compare/run.sh](../../../scripts/ast-compare/run.sh)) regenerates
-all four and fails on any mismatch.
+`make ast-compare` ([run.sh](run.sh)) regenerates
+all four and fails on any mismatch. The map reads Osprey's `ast.td` at the released tag in
+`scripts/osprey-version`; osprey's examples canary runs it against its own `ast.td` and compiler, so
+a change to Osprey's AST that this map does not account for fails there first.
 
 ## The map
 
@@ -23,8 +25,8 @@ Every concept says how Osprey serves it:
 - `~` Osprey has no node of its own: source compiles to other nodes.
 - `∅` Osprey has no node for it.
 
-[concepts.txt](../../../scripts/ast-compare/map/concepts.txt) files each AST node under a concept
-by hand. [ast-map.py](../../../scripts/ast-compare/map/ast-map.py), an Osprey program, checks it:
+[concepts.txt](map/concepts.txt) files each AST node under a concept
+by hand. [ast-map.py](map/ast-map.py), an Osprey program, checks it:
 
 - **Every node is filed once.** Every declaration and split-union variant of the five models
   belongs to exactly one concept, and every line of concepts.txt matches a node.
@@ -74,10 +76,10 @@ Nodes and lines per feature (lines of each `.td`, so the five are counted the sa
 
 | File | Generated from | Verified by |
 | --- | --- | --- |
-| [python.td](python.td) | CPython 3.15.2's own `ast` module (`_fields`, `_field_types`), read at run time | `ast.parse` of every file in that interpreter's standard library: 5,456,510 nodes from 2,057 files, each field value type-checked |
-| [typescript.td](typescript.td) | TypeScript 6.0.3's public `typescript.d.ts`, read with TypeScript's own checker | TypeScript 6.0.3 parsing its 110 bundled lib `.d.ts` files and its own 9 MB `typescript.js`: 1,313,895 nodes, each child checked against the declared type of the field holding it |
-| [csharp.td](csharp.td) | Roslyn's `Syntax.xml`, the file Roslyn generates its syntax classes from, at the exact commit of the .NET 11.0.100 SDK's compiler | Reflection over every public syntax class in that SDK's `Microsoft.CodeAnalysis.CSharp.dll`, plus that compiler parsing 1,254 C# files (Roslyn's own C# compiler and workspace sources): 2,479,728 nodes |
-| [rust.td](rust.td) | `rustc_ast/src/ast.rs` at tag 1.100.1 (the installed `rustc`), parsed with `syn` | `rustc 1.100.1 -Zunpretty=ast-tree` dumps of 222 crates, pinned in [crates.txt](../../../scripts/ast-compare/rust/crates.txt): 2,349,449 values type-checked |
+| [python.td](models/python.td) | CPython 3.15.2's own `ast` module (`_fields`, `_field_types`), read at run time | `ast.parse` of every file in that interpreter's standard library: 5,456,510 nodes from 2,057 files, each field value type-checked |
+| [typescript.td](models/typescript.td) | TypeScript 6.0.3's public `typescript.d.ts`, read with TypeScript's own checker | TypeScript 6.0.3 parsing its 110 bundled lib `.d.ts` files and its own 9 MB `typescript.js`: 1,313,895 nodes, each child checked against the declared type of the field holding it |
+| [csharp.td](models/csharp.td) | Roslyn's `Syntax.xml`, the file Roslyn generates its syntax classes from, at the exact commit of the .NET 11.0.100 SDK's compiler | Reflection over every public syntax class in that SDK's `Microsoft.CodeAnalysis.CSharp.dll`, plus that compiler parsing 1,254 C# files (Roslyn's own C# compiler and workspace sources): 2,479,728 nodes |
+| [rust.td](models/rust.td) | `rustc_ast/src/ast.rs` at tag 1.100.1 (the installed `rustc`), parsed with `syn` | `rustc 1.100.1 -Zunpretty=ast-tree` dumps of 222 crates, pinned in [crates.txt](rust/crates.txt): 2,349,449 values type-checked |
 
 ## What the verification caught
 

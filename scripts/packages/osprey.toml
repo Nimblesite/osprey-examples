@@ -1,0 +1,9 @@
+# The Osprey packages these examples take from the registry, pinned by osprey.lock and laid into
+# src/osprey/packages (gitignored) by scripts/osprey-packages.sh, where each example's source roots name them.
+[project]
+name = "osprey_examples_packages"
+source_roots = []
+
+[dependencies]
+"@osprey/express" = { epoch = 1, min_release = 1, capabilities = ["io/network"] }
+"@osprey/json" = { epoch = 1, min_release = 1 }
