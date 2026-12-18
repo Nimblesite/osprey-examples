@@ -138,8 +138,10 @@ export async function serveSite(built, port) {
 /** The commit the published site (the bare remote) holds. */
 export const published = (site) => execFileSync("git", ["--git-dir", `${site}.git`, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 
-/** Compile the server under `memory` and return its binary. */
+/** Compile the server under `memory` and return its binary (or reuse a Phase 1 cached binary). */
 export function build(memory) {
+  const prebuilt = process.env[`CMS_BIN_${memory.toUpperCase()}`];
+  if (prebuilt) return prebuilt;
   const binary = path.join(out, `cms-${memory}`);
   const args = [project, "--compile", "--quiet", "--no-warnings", `--memory=${memory}`, "-o", binary];
   try {
