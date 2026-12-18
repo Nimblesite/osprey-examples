@@ -102,21 +102,23 @@ fn fixCase(why, seeds, request, answers, extra) = {
 
 /// `fixCase` over the standard two-list three-item seeds, nothing extra.
 fn fixChecked(why, request, answers) = fixCase(why, TodoHarness::pair(), request, answers, fixNothing)
-fn fixItemEdit(why, request, answers) = fixCase(why, TodoHarness::pair(), request, answers, fixEndsAgreeToo)
 
 /// `fixChecked` over the seeds whose second list title is 250 x characters.
 fn fixLongChecked(why, request, answers) =
     fixCase(why, TodoHarness::seeded(fixLongSeeds(), retryItems()), request, answers, fixNothing)
-
-/// `fixChecked` over the seeds whose second list title starts with the 200-character prefix.
-fn fixPrefixChecked(why, request, answers) =
-    fixCase(why, TodoHarness::seeded(fixPrefixSeeds(), retryItems()), request, answers, fixNothing)
 
 /// One WhichFixesWork probe over the standard seeds, started as `principal`.
 fn fixProbed(principal, request) = fixing(principal, TodoHarness::pair(), request)
 
 /// No extra checks.
 fn fixNothing(_probe) = []
+
+fn fixSample(label, request, answers) = { label: label, request: request, answers: answers }
+
+fn checkFixSamples(seeds, samples, extra) = forEachList(samples, fn(sample) =>
+    fixCase(sample.label, seeds, sample.request, sample.answers, extra))
+
+fn checkStandardFixes(samples) = checkFixSamples(TodoHarness::pair(), samples, fixNothing)
 
 module WhatIfValidateCases {
     /// Title length edges over CreateList ([EXAMPLE-CLEANARCH-INV-ONESHOT],
@@ -140,15 +142,17 @@ module WhatIfValidateCases {
     /// branch; a 202-character padded title fails as sent and both title fixes
     /// rescue it; the empty check reads raw length, so three spaces pass as sent.
     export fn paddedTitleCase() = {
-        fixChecked("only the trim branch turns padded Shopping into the seeded duplicate",
-            newList("  Shopping  ", "#4CAF50"), fixOnlyTrim(createdId(3), uniqueTitleError()))
-        fixChecked("tab and newline padding trims to the seeded Banking title",
-            newList("\tBanking\n", "#26A69A"), fixOnlyTrim(createdId(3), uniqueTitleError()))
-        fixChecked("three spaces are not empty as sent but trim to empty; uniqueness skips blanks",
-            newList("   ", ""), fixOnlyTrim(createdId(3), emptyTitleFault()))
-        fixChecked("a 202-character padded title trims to 200 and cuts to 200",
+        checkStandardFixes([
+            fixSample("only the trim branch turns padded Shopping into the seeded duplicate",
+            newList("  Shopping  ", "#4CAF50"), fixOnlyTrim(createdId(3), uniqueTitleError())),
+            fixSample("tab and newline padding trims to the seeded Banking title",
+            newList("\tBanking\n", "#26A69A"), fixOnlyTrim(createdId(3), uniqueTitleError())),
+            fixSample("three spaces are not empty as sent but trim to empty; uniqueness skips blanks",
+            newList("   ", ""), fixOnlyTrim(createdId(3), emptyTitleFault())),
+            fixSample("a 202-character padded title trims to 200 and cuts to 200",
             newList(" " + retryWide(200) + " ", "#AB47BC"),
             [longTitleFault(), createdId(3), createdId(3), longTitleFault()])
+        ])
     }
 
     /// UpdateList uniqueness excludes the edited id ([EXAMPLE-CLEANARCH-INV-ONESHOT],
@@ -156,14 +160,16 @@ module WhatIfValidateCases {
     /// title is legal in all four fixes, another list's short title faults in all
     /// four, and padding exposes the collision only in the trim branch.
     export fn trimmedDuplicateListCase() = {
-        fixChecked("a list's own title never collides: the edited id is excluded",
-            editList(1, "Shopping", "#AB47BC"), fixAll(updatedOk()))
-        fixChecked("no fix changes a short title, so all four branches hit list 2's title",
-            editList(1, "Banking", "#AB47BC"), fixAll(uniqueTitleError()))
-        fixChecked("only the trim branch turns padded Banking into list 2's title",
-            editList(1, "  Banking  ", "#AB47BC"), fixOnlyTrim(updatedOk(), uniqueTitleError()))
-        fixChecked("trim lands on the list's own title, which the edit itself excludes",
+        checkStandardFixes([
+            fixSample("a list's own title never collides: the edited id is excluded",
+            editList(1, "Shopping", "#AB47BC"), fixAll(updatedOk())),
+            fixSample("no fix changes a short title, so all four branches hit list 2's title",
+            editList(1, "Banking", "#AB47BC"), fixAll(uniqueTitleError())),
+            fixSample("only the trim branch turns padded Banking into list 2's title",
+            editList(1, "  Banking  ", "#AB47BC"), fixOnlyTrim(updatedOk(), uniqueTitleError())),
+            fixSample("trim lands on the list's own title, which the edit itself excludes",
             editList(1, "  Shopping  ", "#AB47BC"), fixAll(updatedOk()))
+        ])
     }
 
     /// UpdateList of a missing id ([EXAMPLE-CLEANARCH-INV-ONESHOT],
@@ -172,15 +178,17 @@ module WhatIfValidateCases {
     /// NotFound; a branch whose candidate fails validation answers its collected
     /// problems instead, with the colour fault collected beside the title fault.
     export fn missingListEveryBranchCase() = {
-        fixChecked("a valid candidate for a missing list is NotFound in all four branches",
-            editList(99, "Travel", "#5C6BC0"), fixAll(missingRow("TodoList", 99)))
-        fixChecked("id 0 has no row either, so every branch misses",
-            editList(0, "Travel", "#5C6BC0"), fixAll(missingRow("TodoList", 0)))
-        fixChecked("only the cut fix validates, so only it reaches the missing id",
-            editList(99, retryWide(250), ""), fixOnlyCut(missingRow("TodoList", 99)))
-        fixChecked("empty and colour collect together until recolour; uniqueness skips the blank title",
+        checkStandardFixes([
+            fixSample("a valid candidate for a missing list is NotFound in all four branches",
+            editList(99, "Travel", "#5C6BC0"), fixAll(missingRow("TodoList", 99))),
+            fixSample("id 0 has no row either, so every branch misses",
+            editList(0, "Travel", "#5C6BC0"), fixAll(missingRow("TodoList", 0))),
+            fixSample("only the cut fix validates, so only it reaches the missing id",
+            editList(99, retryWide(250), ""), fixOnlyCut(missingRow("TodoList", 99))),
+            fixSample("empty and colour collect together until recolour; uniqueness skips the blank title",
             editList(99, "", "#ffee00"),
             fixRecoloured(faults([fixEmptyTitle(), fixUnsupported("#ffee00")]), emptyTitleFault()))
+        ])
     }
 
     /// Every supported colour ([EXAMPLE-CLEANARCH-INV-ONESHOT],
@@ -223,16 +231,18 @@ module WhatIfValidateCases {
     /// — and the default-colour fix leaves item requests untouched, so branch 4
     /// answers exactly as branch 1 ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
     export fn createItemTitleRulesCase() = {
-        fixChecked("an empty item title faults in all four branches; three seeds mean the next id is 4",
-            newItem(1, ""), fixAll(emptyTitleFault()))
-        fixChecked("a duplicate seeded item title is legal: items have no unique rule",
-            newItem(2, "Milk"), createsItem())
-        fixChecked("only the cut fix rescues a 201-character item title",
-            newItem(1, retryWide(201)), fixOnlyCut(createdId(4)))
-        fixChecked("spaces pass as sent, trim to empty, and survive the cut",
-            newItem(1, "   "), fixOnlyTrim(createdId(4), emptyTitleFault()))
-        fixChecked("padded Milk passes everywhere; no item uniqueness and no colour rule",
+        checkStandardFixes([
+            fixSample("an empty item title faults in all four branches; three seeds mean the next id is 4",
+            newItem(1, ""), fixAll(emptyTitleFault())),
+            fixSample("a duplicate seeded item title is legal: items have no unique rule",
+            newItem(2, "Milk"), createsItem()),
+            fixSample("only the cut fix rescues a 201-character item title",
+            newItem(1, retryWide(201)), fixOnlyCut(createdId(4))),
+            fixSample("spaces pass as sent, trim to empty, and survive the cut",
+            newItem(1, "   "), fixOnlyTrim(createdId(4), emptyTitleFault())),
+            fixSample("padded Milk passes everywhere; no item uniqueness and no colour rule",
             newItem(1, "  Milk  "), createsItem())
+        ])
     }
 
     /// UpdateItem fixes ([EXAMPLE-CLEANARCH-INV-ONESHOT],
@@ -240,12 +250,14 @@ module WhatIfValidateCases {
     /// branch 4's answer equals branch 1's in every probe; a valid candidate for a
     /// missing id answers the typed NotFound wherever validation passes.
     export fn updateItemFixesCase() = {
-        fixItemEdit("a fitting edit updates in all four branches", editItem(1, "Milk", true), fixAll(updatedOk()))
-        fixItemEdit("a valid edit for a missing item is NotFound everywhere",
-            editItem(99, "Milk", false), fixAll(missingRow("TodoItem", 99)))
-        fixItemEdit("only the cut fix validates, and it updates the found item",
-            editItem(1, retryWide(201), false), fixOnlyCut(updatedOk()))
-        fixItemEdit("an empty title faults in all four branches", editItem(1, "", false), fixAll(emptyTitleFault()))
+        checkFixSamples(TodoHarness::pair(), [
+            fixSample("a fitting edit updates in all four branches", editItem(1, "Milk", true), fixAll(updatedOk())),
+            fixSample("a valid edit for a missing item is NotFound everywhere",
+            editItem(99, "Milk", false), fixAll(missingRow("TodoItem", 99))),
+            fixSample("only the cut fix validates, and it updates the found item",
+            editItem(1, retryWide(201), false), fixOnlyCut(updatedOk())),
+            fixSample("an empty title faults in all four branches", editItem(1, "", false), fixAll(emptyTitleFault()))
+        ], fixEndsAgreeToo)
     }
 
     /// Every problem collects, in rule order ([EXAMPLE-CLEANARCH-INV-FAITHFUL],
@@ -277,14 +289,19 @@ module WhatIfValidateCases {
     /// uniqueness, not length — the fault names the collision the cut created.
     /// With a leading space the slice keeps the space, so the cut title is fresh.
     export fn cutKeepsFirst200Case() = {
-        fixPrefixChecked("cutting to 200 lands exactly on list 2's seeded 200-character title",
-            newList("Shopping" + retryWide(192) + "tail", "#5C6BC0"), fixOnlyCut(uniqueTitleError()))
-        fixPrefixChecked("the cut of a fresh 205-character title collides with nothing",
-            newList("Brand" + retryWide(196) + "tail", "#5C6BC0"), fixOnlyCut(createdId(3)))
-        fixPrefixChecked("the cut rename collides with list 2 while the edit excludes only list 1",
-            editList(1, "Shopping" + retryWide(192) + "tail", "#5C6BC0"), fixOnlyCut(uniqueTitleError()))
-        fixPrefixChecked("the cut slice keeps the leading space, so it misses every seeded title",
-            newList(" " + "Shopping" + retryWide(192) + "tail ", "#5C6BC0"), fixOnlyCut(createdId(3)))
+        let paddedShopping = "Shopping" + retryWide(192) + "tail"
+        let accepted = fixOnlyCut(createdId(3))
+        let duplicate = fixOnlyCut(uniqueTitleError())
+        checkFixSamples(TodoHarness::seeded(fixPrefixSeeds(), retryItems()), [
+            fixSample("cutting to 200 lands exactly on list 2's seeded 200-character title",
+                newList(paddedShopping, "#5C6BC0"), duplicate),
+            fixSample("the cut of a fresh 205-character title collides with nothing",
+                newList("Brand" + retryWide(196) + "tail", "#5C6BC0"), accepted),
+            fixSample("the cut rename collides with list 2 while the edit excludes only list 1",
+                editList(1, paddedShopping, "#5C6BC0"), duplicate),
+            fixSample("the cut slice keeps the leading space, so it misses every seeded title",
+                newList(" " + paddedShopping + " ", "#5C6BC0"), accepted)
+        ], fixNothing)
     }
 
     /// The fixes answer for every principal alike ([EXAMPLE-CLEANARCH-INV-ONESHOT],
@@ -293,16 +310,12 @@ module WhatIfValidateCases {
     /// branch answers from the same nine clock readings.
     export fn fixesArePrincipalFreeCase() = {
         let request = newList(retryWide(201), "#HotPink")
-        let asAdmin = fixProbed(TodoHarness::admin(), request)
-        expect(asAdmin.settled, fixHotPinkAnswers())
-        let asUser = fixProbed(TodoHarness::user(), request)
-        expect(asUser.settled, asAdmin.settled)
-        let asAnonymous = fixProbed(TodoHarness::anonymous(), request)
-        expect(asAnonymous.settled, asAdmin.settled)
-        TodoHarness::holds("all three principals collect the same four answers; nothing kept", listConcat(
-            fixUndone(asAdmin, retryLists(), retryItems()),
-            listConcat(fixUndone(asUser, retryLists(), retryItems()),
-                fixUndone(asAnonymous, retryLists(), retryItems()))))
+        let reports = mapList([TodoHarness::admin(), TodoHarness::user(), TodoHarness::anonymous()],
+            fn(principal) => fixProbed(principal, request))
+        forEachList(reports, fn(report) => expect(report.settled, fixHotPinkAnswers()))
+        TodoHarness::holds("all three principals collect the same four answers; nothing kept",
+            foldList(reports, [], fn(checks, report) =>
+                listConcat(checks, fixUndone(report, retryLists(), retryItems()))))
         fixChecked("anonymous still gets full validation: UpdateItem carries no sign-in rule",
             editItem(99, "", false), fixAll(emptyTitleFault()))
     }
@@ -339,13 +352,15 @@ module WhatIfValidateCases {
     /// run that flips Done raises TodoItemCompleted inside its own case, and the
     /// probe rewinds it, so the report stays empty and the rows stay the seeds.
     export fn abandonedBranchEventsCase() = {
-        fixChecked("all four branches complete item 1 and none publishes",
-            editItem(1, "Milk", true), fixAll(updatedOk()))
-        fixChecked("the cut branch completes and rolls back; the others never reach the item",
-            editItem(1, retryWide(201), true), fixOnlyCut(updatedOk()))
-        fixChecked("item 2's completion is rewound in every branch too",
-            editItem(2, "Bread", true), fixAll(updatedOk()))
-        fixChecked("done false raises nothing and keeps every row byte-for-byte",
+        checkStandardFixes([
+            fixSample("all four branches complete item 1 and none publishes",
+            editItem(1, "Milk", true), fixAll(updatedOk())),
+            fixSample("the cut branch completes and rolls back; the others never reach the item",
+            editItem(1, retryWide(201), true), fixOnlyCut(updatedOk())),
+            fixSample("item 2's completion is rewound in every branch too",
+            editItem(2, "Bread", true), fixAll(updatedOk())),
+            fixSample("done false raises nothing and keeps every row byte-for-byte",
             editItem(3, "Tax", false), fixAll(updatedOk()))
+        ])
     }
 }
