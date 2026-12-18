@@ -17,7 +17,8 @@ build: _setup
 
 _setup:
 	git lfs install --local --skip-repo
-	git lfs pull
+	git lfs fetch
+	git lfs checkout
 	scripts/osprey-packages.sh
 	"$(_osprey)" --version
 
