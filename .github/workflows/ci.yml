@@ -3,12 +3,12 @@ name: CI
 # Osprey Examples builds from this checkout alone with released tools [REPO-SPLIT]: the compiler at scripts/osprey-version
 # and the registry packages scripts/packages/osprey.lock pins.
 # Three distinct phases, each once ([CI-PHASES], enforced by scripts/ci-phases.py):
-#   1. Build, analyze and cache: lint, security and OS builds run in parallel with no tests. Build uploads compiled
-#      binaries and pre-built test suites as artifacts.
-#   2. Parallel tests with coverage: three shards per OS execute directly on Phase 1's cached build (no rebuild),
-#      <= 15 min per job, collecting line coverage.
-#   3. Coverage gate: reads uploaded coverage JSON reports only and enforces coverage-thresholds.json.
-# `CI` is the one required check.
+#   1. Build, analyze and cache: lint, security and OS builds run in parallel with no tests. Build caches tools per OS
+#      and uploads compiled binaries and pre-built test suites as run artifacts.
+#   2. Parallel tests with coverage: three shards per OS restore the Phase 1 cache read-only (no cache write races) and
+#      execute directly on Phase 1's cached build (no rebuild), <= 15 min per job, collecting line coverage.
+#   3. Coverage gate: reads uploaded coverage JSON reports only and enforces coverage-thresholds.json + [COVERAGE-RATCHET].
+# `CI` is the one required check and reports wall-clock duration against the 20-minute budget.
 on:
   pull_request:
     branches: [main]
@@ -36,14 +36,15 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cache/osprey-examples
+            ~/.cache/osprey-examples/osprey
+            ~/.cache/osprey-examples/osprey-pkg
             target/packages
           key: osprey-${{ runner.os }}-${{ hashFiles('scripts/osprey-version*', 'scripts/osprey-pkg-version*', 'scripts/packages/osprey.lock') }}
-      - name: Cached lint tools and Cargo crates
+      - name: Cached Deslop archive and Cargo crates
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            target/bin
+            ~/.cache/osprey-examples/deslop
             ~/.cargo/registry
             ~/.cargo/git
             target/cargo-lint
@@ -54,7 +55,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - name: Static analysis, contracts, shell, workflows, clippy and Deslop
+      - name: Fast checks, Deslop, shell, workflows, gate contracts and clippy
         run: make lint
 
   security:
@@ -63,7 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout
       - name: Review manifest dependencies for vulnerabilities
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
@@ -107,22 +108,31 @@ jobs:
     timeout-minutes: 15
     steps:
       - *checkout
-      - *tools
-      - *node
+      - name: Restore cached compiler and registry packages (read-only)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/osprey-examples/osprey
+            ~/.cache/osprey-examples/osprey-pkg
+            target/packages
+          key: osprey-${{ runner.os }}-${{ hashFiles('scripts/osprey-version*', 'scripts/osprey-pkg-version*', 'scripts/packages/osprey.lock') }}
+          fail-on-cache-miss: true
+      - if: matrix.shard == 'apps'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
       - name: Download Phase 1 cached build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-${{ matrix.os }}
           path: target
-      - name: Restore executable permissions and lay registry packages
-        run: |
-          chmod +x target/examples/* target/test-cache/suite-*.out
-          make setup
       - name: Run shard on cached Phase 1 build
         env:
           SHARD: ${{ matrix.shard }}
           OSPREY_COVERAGE_DIR: ${{ github.workspace }}/target/coverage
         run: |
+          chmod +x target/examples/* target/test-cache/suite-*.out
+          scripts/osprey-packages.sh
           osprey=$(scripts/osprey-compiler.sh)
           case "$SHARD" in
             suites) examples=(cleanarch_todo talon) ;;
@@ -147,25 +157,56 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout
       - *node
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-*
           path: target/coverage
           merge-multiple: true
-      - name: Enforce coverage-thresholds.json
-        run: node scripts/coverage.mjs . target/coverage/*.json
+      - name: Enforce coverage-thresholds.json and ratchet against main [COVERAGE-RATCHET]
+        run: |
+          git fetch --quiet --depth=1 origin main
+          if git show FETCH_HEAD:coverage-thresholds.json > target/main-thresholds.json 2>/dev/null; then
+            node scripts/coverage.mjs --baseline target/main-thresholds.json . target/coverage/*.json
+          else
+            rm -f target/main-thresholds.json
+            node scripts/coverage.mjs . target/coverage/*.json
+          fi
 
   # ── Required status check ─────────────────────────────────────────────────────────────────────────────────────
 
   ci:
     name: CI
     if: always()
+    permissions:
+      actions: read
+      contents: read
     needs: [lint, security, build, test, coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
+      - name: Run duration and slowest jobs [CI-PHASES]
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs?per_page=100" \
+            --jq '.jobs[] | select(.completed_at != null) | [.name, .started_at, .completed_at] | @tsv' > jobs.tsv
+          started=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" --jq .run_started_at)
+          elapsed=$(( $(date +%s) - $(date -d "$started" +%s) ))
+          minutes=$(( elapsed / 60 ))
+          {
+            echo "### CI took ${minutes}m $(( elapsed % 60 ))s (budget <= 20m)"
+            echo
+            echo "| job | seconds |"
+            echo "|---|---|"
+            while IFS=$'\t' read -r name from to; do
+              echo "| $name | $(( $(date -d "$to" +%s) - $(date -d "$from" +%s) )) |"
+            done < jobs.tsv | sort -t'|' -k3 -rn | head -10
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$minutes" -gt 20 ]; then
+            echo "::warning title=CI over budget [CI-PHASES]::${minutes} minutes > 20: investigate the critical path."
+          fi
       - name: Require every job
         env:
           EVENT_NAME: ${{ github.event_name }}

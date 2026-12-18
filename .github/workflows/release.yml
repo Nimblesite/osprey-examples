@@ -1,5 +1,5 @@
-# A tag vX.Y.Z on a commit CI passed becomes a GitHub release: the tagged source and generated notes. No build output
-# is attached [REPO-NO-ARTIFACTS].
+# A tag vX.Y.Z on a main commit whose CI passed (directly or via its squash-merged PR) becomes a GitHub
+# release: the tagged source and generated notes. No build output is attached [REPO-NO-ARTIFACTS].
 name: Release
 
 on:
@@ -17,13 +17,33 @@ jobs:
     permissions:
       contents: write
       actions: read
+      pull-requests: read
     steps:
-      - name: CI passed on the tagged commit
+      - name: Tag is on main and CI passed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=completed" -q '[.workflow_runs[].conclusion] | index("success")')
-          [ "$passed" != null ] || { echo "::error::CI has not passed on $GITHUB_SHA"; exit 1; }
+          set -euo pipefail
+          cmp=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" -q .status)
+          case "$cmp" in
+            identical|ahead) ;;
+            *) echo "::error::$GITHUB_SHA is not on main (compare status: $cmp)"; exit 1 ;;
+          esac
+          ci_ok() {
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$1&status=completed" -q '[.workflow_runs[].conclusion] | index("success")')" != null ]
+          }
+          if ci_ok "$GITHUB_SHA"; then
+            echo "CI passed directly on $GITHUB_SHA"
+            exit 0
+          fi
+          pr_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            -q ".[] | select(.merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\" and .base.ref == \"main\") | .head.sha" | head -n 1)
+          if [ -n "$pr_head" ] && ci_ok "$pr_head"; then
+            echo "CI passed on squash-merged PR head $pr_head for $GITHUB_SHA"
+            exit 0
+          fi
+          echo "::error::CI has not passed on $GITHUB_SHA or its merged PR head"
+          exit 1
       - name: Create it
         env:
           GH_TOKEN: ${{ github.token }}

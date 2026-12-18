@@ -1,9 +1,9 @@
-// Contract tests for the repository's CI gates [CI-PHASES] [EXAMPLES-COVERAGE]:
-// proves ci-phases.py rejects invalid phase graphs and accepts .github/workflows/ci.yml,
-// and coverage.mjs rejects missing reports, unmapped files and below-threshold coverage.
+// Contract tests for the repository's CI gates [CI-PHASES] [EXAMPLES-COVERAGE] [COVERAGE-RATCHET]:
+// validates config JSON, proves ci-phases.py rejects invalid phase graphs / cache-write slop / missing
+// ratchet and accepts .github/workflows/ci.yml, and proves coverage.mjs enforces thresholds and ratchets.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -32,32 +32,53 @@ function runPhases(workflowPath) {
   return result.stdout.trim();
 }
 
-function writeReport(dir, name, entries) {
-  const report = path.join(dir, name);
-  const files = Object.fromEntries(entries.map(([rel, lines]) => [path.join(root, rel), { lines }]));
-  writeFileSync(report, JSON.stringify({ files }));
-  return report;
+function writeJson(dir, name, data) {
+  const file = path.join(dir, name);
+  writeFileSync(file, JSON.stringify(data));
+  return file;
 }
 
-function runCoverage(thresholds, reports) {
-  return spawnSync("node", [path.join(here, "coverage.mjs"), "--thresholds", thresholds, root, ...reports], { encoding: "utf8" });
+function writeReport(dir, name, entries) {
+  const files = Object.fromEntries(entries.map(([rel, lines]) => [path.join(root, rel), { lines }]));
+  return writeJson(dir, name, { files });
 }
+
+function runCoverage(thresholds, reports, baseline = null) {
+  const args = [path.join(here, "coverage.mjs"), "--thresholds", thresholds];
+  if (baseline) args.push("--baseline", baseline);
+  return spawnSync("node", [...args, root, ...reports], { encoding: "utf8" });
+}
+
+test("repository configuration JSON files parse cleanly", () => {
+  for (const rel of [".vscode/settings.json", ".github/repository-settings.json", "coverage-thresholds.json", ".devcontainer/devcontainer.json"]) {
+    assert.equal(typeof JSON.parse(readFileSync(path.join(root, rel), "utf8")), "object", rel);
+  }
+});
 
 test("ci-phases.py accepts the repository CI workflow [CI-PHASES]", () => {
   assert.match(runPhases(path.join(root, ".github/workflows/ci.yml")), / 0 failed$/);
 });
 
-test("ci-phases.py rejects missing phases, over-budget test timeouts and missing coverage [CI-PHASES]", () => {
+test("ci-phases.py rejects missing phases, over-budget timeouts, phase 2 cache writes and missing ratchet [CI-PHASES]", () => {
   withTempDir("ci-phases-", (dir) => {
     const broken = path.join(dir, "broken.yml");
     writeFileSync(broken, [
       "name: Broken",
       "jobs:",
       "  lint:",
-      "    timeout-minutes: 10",
+      "    timeout-minutes: 25",
       "  test:",
       "    needs: lint",
       "    timeout-minutes: 30",
+      "    steps:",
+      "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "      - with:",
+      "          name: coverage-suites",
+      "  coverage:",
+      "    needs: [test]",
+      "    timeout-minutes: 5",
+      "    steps:",
+      "      - run: node scripts/coverage.mjs . target/coverage/*.json",
       "  ci:",
       "    needs: [lint]",
       "",
@@ -65,18 +86,25 @@ test("ci-phases.py rejects missing phases, over-budget test timeouts and missing
     const output = runPhases(broken);
     for (const expected of [
       /phase 1 must have the jobs build and lint/,
-      /phase 3: there is no coverage job/,
+      /lint: timeout-minutes 25 is over the 15-minute phase 1 budget/,
       /timeout-minutes 30 is over the 15-minute test budget/,
-      /ci: does not require test/,
+      /phase 2 test jobs must use actions\/cache\/restore/,
+      /coverage: must pass --baseline to enforce \[COVERAGE-RATCHET\]/,
+      /ci: does not require test, coverage/,
     ]) assert.match(output, expected);
     assert.doesNotMatch(output, / 0 failed$/);
   });
 });
 
-test("coverage.mjs passes above threshold and fails below threshold or on unmapped files [EXAMPLES-COVERAGE]", () => {
+test("coverage.mjs enforces thresholds, rejects unmapped files and enforces monotonic ratchet [COVERAGE-RATCHET]", () => {
   withTempDir("cov-gate-", (dir) => {
-    const thresholds = path.join(dir, "thresholds.json");
-    writeFileSync(thresholds, JSON.stringify({ default_threshold: 90, projects: { "src/osprey/examples/demo": 95 } }));
+    const thresholds = writeJson(dir, "thresholds.json", { default_threshold: 90, projects: { "src/osprey/examples/demo": 95 } });
+    const higherBase = writeJson(dir, "higher-base.json", { default_threshold: 90, projects: { "src/osprey/examples/demo": 96 } });
+    const removedBase = writeJson(dir, "removed-base.json", {
+      default_threshold: 90,
+      projects: { "src/osprey/examples/demo": 95, "src/osprey/examples/gone": 90 },
+    });
+    const lowerBase = writeJson(dir, "lower-base.json", { default_threshold: 90, projects: { "src/osprey/examples/demo": 94 } });
     const good = writeReport(dir, "good.json", [
       ["src/osprey/examples/demo/app.osp", { "1": 1, "2": 1, "3": 1, "4": 1, "5": 1 }],
       ["src/osprey/packages/json/src/doc.ospml", { "1": 0 }],
@@ -84,16 +112,19 @@ test("coverage.mjs passes above threshold and fails below threshold or on unmapp
     const low = writeReport(dir, "low.json", [["src/osprey/examples/demo/app.osp", { "1": 1, "2": 0, "3": 0, "4": 0, "5": 0 }]]);
     const stray = writeReport(dir, "stray.json", [["src/osprey/examples/unlisted/a.osp", { "1": 1 }]]);
 
-    const pass = runCoverage(thresholds, [good]);
+    const pass = runCoverage(thresholds, [good], lowerBase);
     assert.equal(pass.status, 0, pass.stderr);
     assert.match(pass.stdout, /ok   src\/osprey\/examples\/demo: 1 files, 5\/5 lines, 100%/);
 
-    const failLow = runCoverage(thresholds, [low]);
-    assert.notEqual(failLow.status, 0);
-    assert.match(failLow.stderr, /coverage 20% is below 95%/);
-
-    const failStray = runCoverage(thresholds, [good, stray]);
-    assert.notEqual(failStray.status, 0);
-    assert.match(failStray.stderr, /in no project/);
+    for (const [args, expected] of [
+      [[thresholds, [low], null], /coverage 20% is below 95%/],
+      [[thresholds, [good, stray], null], /in no project/],
+      [[thresholds, [good], higherBase], /threshold 95% is below baseline 96%/],
+      [[thresholds, [good], removedBase], /threshold 90% was removed/],
+    ]) {
+      const result = runCoverage(...args);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, expected);
+    }
   });
 });

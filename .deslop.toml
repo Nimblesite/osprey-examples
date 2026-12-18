@@ -1,5 +1,5 @@
 # Deslop duplication gate (https://deslop.live/docs/for-ai/): `make lint` fails above this ceiling, which only goes down.
-# 2026-12-18: 2.85% on CI Deslop 0.41.0 and 2.88% on editor Deslop 0.53.2.
+# 2026-12-18: 2.74% on CI Deslop 0.52.3 and 2.82% on editor Deslop 0.53.2.
 [threshold]
 max_duplication_percent = 2.9
 
