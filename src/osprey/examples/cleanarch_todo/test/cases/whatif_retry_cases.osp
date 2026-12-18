@@ -40,6 +40,7 @@ let fiveNamedRivals = ["Rival", "Other", "Third", "Fourth", "Fifth"]
 let seedTitles = ["Shopping", "Banking"]
 
 /// The stored titles once three rivals have landed on the seeds, in id order.
+let titlesAfterTwoRivals = ["Shopping", "Banking", "X", "Y"]
 let titlesAfterThreeRivals = ["Shopping", "Banking", "X", "Y", "Z"]
 
 /// Rivals alternating "A" and "B", in queue order.
@@ -103,10 +104,12 @@ fn retryLadderOver(seeds, ask) = {
     lost: TodoHarness::contested(threeRivals, seeds, ask)
 }
 
-fn checkedLadder(ladder, calmReply, replayReply) = {
+fn checkedLadder(seeds, ask, calmReply, replayReply) = {
+    let ladder = retryLadderOver(seeds, ask)
     expect(ladder.calm.settled, calmReply)
     expect(ladder.twice.settled, replayReply)
     retryExpectGaveUp(ladder.lost)
+    ladder
 }
 
 /// A contested `ask` over an empty store.
@@ -297,14 +300,13 @@ module WhatIfRetryCases {
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryUpdateListCase() = {
         let ask = editList(1, "Chores", "")
-        let ladder = retryLadder(ask)
+        let ladder = checkedLadder(TodoHarness::pair(), ask, updatedOk(), updatedOk())
         let calm = ladder.calm
         let twice = ladder.twice
         let lost = ladder.lost
         let collide = retryStandard(["Chores"], ask)
         let missing = retryStandard(twoRivals, editList(9, "Ninth", ""))
         let recolour = retryStandard(loneRival, editList(2, "Banking", "#4CAF50"))
-        checkedLadder(ladder, updatedOk(), updatedOk())
         expect(collide.settled, faults(uniqueTitleFault))
         retryExpectMissing(missing, "TodoList", 9)
         retryExpectUpdated(recolour)

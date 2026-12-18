@@ -18,30 +18,29 @@ module WhatIfRetryItemsCases {
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryCreateItemCase() = {
         let ask = newItem(1, "Nails")
-        let ladder = retryLadder(ask)
+        let ladder = checkedLadder(TodoHarness::pair(), ask, createdId(4), createdId(4))
         let calm = ladder.calm
         let twice = ladder.twice
         let lost = ladder.lost
         let empty = retryStandard(loneRival, newItem(1, ""))
         let orphan = retryStandard(loneRival, newItem(42, "Nails"))
         let bare = retryAsked(twoRivals, [], ask)
-        checkedLadder(ladder, createdId(4), createdId(4))
         retryExpectEmptyTitle(empty)
         TodoHarness::settledAs([
             settledId(orphan, 4),
             settledId(bare, 1)
         ])
         let landed = listAppend(retryItems(),
-            TodoItem { id: 4, listId: 1, title: "Nails", note: "", priority: LevelNone, done: false })
+            TodoHarness::seedItem(4, 1, "Nails", false))
         retryChecks("item ids follow the seed count; lost rows are restored; refusals burn no rival", [
             structuralEquals(calm.items, landed),
             retryTitlesAre(calm, seedTitles),
             retryItemIdsAre(twice, fourItemIds),
-            retryStoredAs(twice, ["Shopping", "Banking", "X", "Y"], fourItemIds),
+            retryStoredAs(twice, titlesAfterTwoRivals, fourItemIds),
             retryItemsKept(lost), retryIdsAre(lost, idsOneToFive),
             retryItemsKept(empty), retryIdsAre(empty, [1, 2]),
             structuralEquals(orphan.items, listAppend(retryItems(),
-                TodoItem { id: 4, listId: 42, title: "Nails", note: "", priority: LevelNone, done: false })),
+                TodoHarness::seedItem(4, 42, "Nails", false))),
             retryItemIdsAre(bare, [1]), retryIdsAre(bare, fourItemIds)
         ], [calm, twice, lost, empty, orphan, bare])
     }
@@ -52,7 +51,7 @@ module WhatIfRetryItemsCases {
     /// any commit. [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryItemDetailCase() = {
         let ask = itemDetail(1, 2, 3, "weekly")
-        let ladder = retryLadder(ask)
+        let ladder = checkedLadder(TodoHarness::pair(), ask, updatedOk(), updatedOk())
         let calm = ladder.calm
         let twice = ladder.twice
         let lost = ladder.lost
@@ -63,13 +62,12 @@ module WhatIfRetryItemsCases {
             TodoHarness::seedItem(3, 2, "Tax", false),
             TodoItem { id: 1, listId: 2, title: "Milk", note: "weekly", priority: LevelHigh, done: false }
         ]
-        checkedLadder(ladder, updatedOk(), updatedOk())
         retryExpectMissing(missing, "TodoItem", 9)
         retryExpectUpdated(unknown)
         retryChecks("the detail re-lands once; refusals burn no rival and keep the seeds", [
             structuralEquals(calm.items, moved), structuralEquals(twice.items, moved),
             retryIdsAre(twice, fourItemIds),
-            retryTitlesAre(twice, ["Shopping", "Banking", "X", "Y"]),
+            retryTitlesAre(twice, titlesAfterTwoRivals),
             retryItemsKept(lost), retryIdsAre(lost, idsOneToFive),
             length(lost.lists) == 5,
             retryItemsKept(missing), retryIdsAre(missing, [1, 2]),
@@ -138,14 +136,15 @@ module WhatIfRetryItemsCases {
     /// request id 4. [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retrySeedSizesCase() = {
         let ask = newList("Mine", "")
-        let five = retryFiveLists()
-        let big = TodoHarness::contested(twoRivals, TodoHarness::listsOnly(five), ask)
-        let bigger = TodoHarness::contested(threeRivals, TodoHarness::listsOnly(five), ask)
+        let withFiveLists = fn(rivals, items, request) =>
+            TodoHarness::contested(rivals, TodoHarness::seeded(retryFiveLists(), items), request)
+        let big = withFiveLists(twoRivals, [], ask)
+        let bigger = withFiveLists(threeRivals, [], ask)
         let gapped = TodoHarness::contested(loneRival, TodoHarness::listsOnly([
             TodoHarness::seedList(5, "Echo", "#78909C"),
             TodoHarness::seedList(7, "Delta", "#AB47BC")
         ]), ask)
-        let items = TodoHarness::contested(loneRival, TodoHarness::seeded(five, retryFourItems()), newItem(1, "Nails"))
+        let items = withFiveLists(loneRival, retryFourItems(), newItem(1, "Nails"))
         let bare = retryAsked(twoRivals, [], newItem(1, "Nails"))
         expect(big.settled, createdId(8))
         retryExpectGaveUp(bigger)
