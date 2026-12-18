@@ -1,0 +1,26 @@
+{
+  "workbench.colorCustomizations": {
+    "titleBar.activeBackground": "#643f00",
+    "titleBar.activeForeground": "#ffe1c0",
+    "titleBar.inactiveBackground": "#2a1800",
+    "titleBar.inactiveForeground": "#ffddb5",
+    "titleBar.border": "#764c00",
+    "activityBar.background": "#191f32",
+    "activityBar.foreground": "#ffbe65",
+    "activityBar.inactiveForeground": "#889297",
+    "activityBar.activeBorder": "#ffbe65",
+    "activityBarBadge.background": "#ffbe65",
+    "activityBarBadge.foreground": "#2a1800"
+  },
+  "deslop.topOffenders.groupBy": "kind",
+  "deslop.embedding.provider": "ollama",
+  "deslop.embedding.model": "nomic-embed-text",
+  "deslop.embedding.mode": "auto",
+  "deslop.configPath": ".deslop.toml",
+  "osprey.diagnostics.exclude": [
+    "src/osprey/packages/**"
+  ],
+  "files.exclude": {
+    "**/.too_many_cooks": true
+  }
+}
