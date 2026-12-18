@@ -88,15 +88,15 @@ module WhatIfAuthzGuardCases {
             settledReply(pair, guardPurgeLadder(2)),
             settledReply(five, guardPurgeLadder(5))
         ])
-        authzChecks("four store sizes: rows equal the seeds after every probe [EXAMPLE-CLEANARCH-INV-ONESHOT]", [bare, solo, pair, five], [
-            answeredThree(bare), answeredThree(pair), length(five.items) == 0,
+        let reports = [bare, solo, pair, five]
+        authzChecks("four store sizes: rows equal the seeds after every probe [EXAMPLE-CLEANARCH-INV-ONESHOT]", reports, listConcat(authzBranchCount([bare, pair]), listConcat([
+            length(five.items) == 0,
             structuralEquals(bare.lists, []),
             structuralEquals(authzTitlesOf(solo.lists), ["Solo"]),
             authzListsKept(pair),
             authzItemsKept(pair),
-            structuralEquals(authzTitlesOf(five.lists), ["City1", "City2", "City3", "City4", "City5"]),
-            noEvents(bare), noEvents(solo), noEvents(pair), noEvents(five)
-        ])
+            structuralEquals(authzTitlesOf(five.lists), ["City1", "City2", "City3", "City4", "City5"])
+        ], mapList(reports, noEvents))))
         authzStartInert(authzTwoLists(), authzThreeItems(), PurgeTodoLists, "the start principal changes nothing", authzItemsKept)
     }
 
@@ -164,16 +164,15 @@ module WhatIfAuthzGuardCases {
         let purge = authzAcrossPair(TodoHarness::anonymous(), PurgeTodoLists)
         // The full ladder: Unauthorized, then "not in role", then the purge of two lists.
         expect(purge.settled, guardPurgeLadder(2))
-        authzChecks("the two guarded requests, three branches each [EXAMPLE-CLEANARCH-INV-ONESHOT]", [reads, purge], [
-            answeredThree(reads), answeredThree(purge),
-            length(reads.items) == 3, length(purge.items) == 3,
-            authzListsKept(reads), authzListsKept(purge),
-            authzItemsKept(reads), authzItemsKept(purge),
-            noEvents(reads), noEvents(purge),
+        let reports = [reads, purge]
+        let replies = [
             structuralEquals(authzBranchTexts(reads), [unauthorized, "todos view", "todos view"]),
             structuralEquals(authzBranchTexts(purge), purgeTexts(2)),
             sameAuthorizedViews(reads.settled)
-        ])
+        ]
+        authzChecks("the two guarded requests, three branches each [EXAMPLE-CLEANARCH-INV-ONESHOT]", reports,
+            listConcat(authzBranchCount(reports), listConcat(authzUndone(reports),
+                listConcat(mapList(reports, fn(report) => length(report.items) == 3), replies))))
         let readStarts = authzFromEachStart(authzTwoLists(), authzThreeItems(), GetTodos)
         let purgeStarts = authzFromEachStart(authzTwoLists(), authzThreeItems(), PurgeTodoLists)
         checkAll("the start principal changes neither guarded answer", [

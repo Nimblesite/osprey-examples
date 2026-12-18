@@ -21,11 +21,10 @@ fn authzFiveLists() = TodoHarness::cities(5).lists
 fn authzThreeItems() = TodoHarness::pair().items
 
 /// Seven items in list 1, titled A-G so title order is id order.
-fn authzSevenItems() = mapList(["A", "B", "C", "D", "E", "F", "G"], fn(title) =>
-    TodoHarness::seedItem(length(authzTitlesUpTo(title)), 1, title, false))
+fn authzSevenItems() = TodoHarness::itemsFrom(1, 1, sevenTitles, [])
 
 /// The seed titles from "A" up to and including `title`.
-fn authzTitlesUpTo(title) = filterList(["A", "B", "C", "D", "E", "F", "G"], fn(each) => each <= title)
+fn authzTitlesUpTo(title) = filterList(sevenTitles, fn(each) => each <= title)
 
 /// One list's rows in title order: the order every page and view reports.
 fn authzRows(listId, items) = listSortBy(filterList(items, fn(item) => item.listId == listId), TodoDomain::byItemTitle)
@@ -43,12 +42,8 @@ fn authzSlice(rows, pageNumber, pageSize) = foldList(rows, { at: 0, kept: [] }, 
 /// total, `hasPrevious` = page > 1, `hasNext` = page*size < total.
 fn authzPageView(listId, items, pageNumber, pageSize) = {
     let rows = authzRows(listId, items)
-    Success { value: ItemsPageView {
-        rows: mapList(authzSlice(rows, pageNumber, pageSize), TodoItems::itemView),
-        totalCount: length(rows),
-        hasPrevious: pageNumber > 1,
-        hasNext: satMul(pageNumber, pageSize) < length(rows)
-    } }
+    pageReply(mapList(authzSlice(rows, pageNumber, pageSize), TodoItems::itemView),
+        length(rows), pageNumber > 1, satMul(pageNumber, pageSize) < length(rows))
 }
 
 /// The view `GetTodos` must answer: the four priority lookups, every supported
@@ -204,18 +199,23 @@ fn authzReadsEveryBranch(reports) = authzEvery(reports, fn(report) => report.rea
 fn authzChecks(label, reports, checks) =
     TodoHarness::holds(label, listConcat([authzReadsEveryBranch(reports)], checks))
 
+fn authzRestored(reports, lists, items) = foldList(reports, [], fn(checks, report) =>
+    listConcat(checks, [structuralEquals(report.lists, lists), structuralEquals(report.items, items)]))
+
+fn authzUndone(reports) = listConcat(authzRestored(reports, authzTwoLists(), authzThreeItems()),
+    mapList(reports, noEvents))
+
+fn authzBranchCount(reports) = mapList(reports, answeredThree)
+
 fn authzDeleteChecks(label, request, kind, presentId, missingWho, bareWho) = {
     let seeds = TodoHarness::pair()
     let dropped = authzAsserting(seeds, TodoHarness::anonymous(), request(presentId), updatedOk())
     let absent = authzAsserting(seeds, missingWho, request(99), missingRow(kind, 99))
     let empty = authzAsserting(TodoHarness::empty(), bareWho, request(1), missingRow(kind, 1))
-    authzChecks(label, [dropped, absent, empty], [
-        answeredThree(dropped), answeredThree(absent), answeredThree(empty),
-        authzListsKept(dropped), authzListsKept(absent),
-        authzItemsKept(dropped), authzItemsKept(absent),
-        retryStoreSize(empty, 0, 0),
-        noEvents(dropped), noEvents(absent), noEvents(empty)
-    ])
+    let standard = [dropped, absent]
+    let reports = listAppend(standard, empty)
+    authzChecks(label, reports, listConcat(authzBranchCount(reports), listConcat(
+        authzUndone(standard), [retryStoreSize(empty, 0, 0), noEvents(empty)])))
 }
 
 module WhatIfAuthzCases {
@@ -361,21 +361,17 @@ module WhatIfAuthzCases {
         let noItem = missingRow("TodoItem", 99)
         // false->true, true->true and true->false all answer Updated (only the flip up raises, and it is
         // rewound); false on an already-open item answers Updated; a missing id answers NotFound TodoItem 99.
-        TodoHarness::settledAs([
-            settledReply(flip, authzAllBranches(updatedOk())),
-            settledReply(again, authzAllBranches(updatedOk())),
-            settledReply(down, authzAllBranches(updatedOk())),
-            settledReply(idle, authzAllBranches(updatedOk())),
-            settledReply(missing, authzAllBranches(noItem))
+        let edited = [flip, again, down, idle]
+        TodoHarness::settledAs(mapList(edited, fn(report) => settledReply(report, authzAllBranches(updatedOk()))))
+        expect(missing.settled, authzAllBranches(noItem))
+        let reports = listAppend(edited, missing)
+        let stored = listConcat(mapList([flip, idle, missing], authzItemsKept), [
+            structuralEquals(again.items, doneSeeds),
+            structuralEquals(down.items, doneSeeds),
+            structuralEquals(again.lists, doneList)
         ])
-        authzChecks("six shapes x three branches: events empty and rows restored every time [EXAMPLE-CLEANARCH-INV-ONESHOT]", [flip, again, down, idle, missing], [
-            answeredThree(missing),
-            authzItemsKept(flip), structuralEquals(again.items, doneSeeds),
-            structuralEquals(down.items, doneSeeds), authzItemsKept(idle),
-            authzItemsKept(missing), structuralEquals(again.lists, doneList),
-            noEvents(flip), noEvents(again), noEvents(down),
-            noEvents(idle), noEvents(missing)
-        ])
+        authzChecks("five shapes x three branches: events empty and rows restored every time [EXAMPLE-CLEANARCH-INV-ONESHOT]",
+            reports, listConcat([answeredThree(missing)], listConcat(stored, mapList(reports, noEvents))))
     }
 
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: UpdateItemDetail
@@ -387,22 +383,14 @@ module WhatIfAuthzCases {
             let probe = authzAcrossPair(TodoHarness::anonymous(), authzDetail(1, level))
             // No rule and no validator on detail: all three branches answer Updated whatever the wire number.
             expect(probe.settled, authzAllBranches(updatedOk()))
-            checkAll("priority ${toString(level)}: full re-run per branch, row and event undone [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
-                answeredThree(probe),
-                probe.readings == 7,
-                authzItemsKept(probe),
-                authzListsKept(probe),
-                noEvents(probe)
-            ])
+            authzChecks("priority ${toString(level)}: full re-run per branch, row and event undone [EXAMPLE-CLEANARCH-INV-ONESHOT]",
+                [probe], listAppend(authzUndone([probe]), answeredThree(probe)))
         })
         let missing = authzAcrossPair(TodoHarness::admin(), authzDetail(99, 2))
         // authorize and validate both pass for detail, so the lookup runs and NotFound names kind and id.
         expect(missing.settled, authzAllBranches(missingRow("TodoItem", 99)))
-        checkAll("the missing item refuses in all three branches [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
-            missing.readings == 7, answeredThree(missing),
-            authzItemsKept(missing),
-            noEvents(missing)
-        ])
+        authzChecks("the missing item refuses in all three branches [EXAMPLE-CLEANARCH-INV-ONESHOT]",
+            [missing], [answeredThree(missing), authzItemsKept(missing), noEvents(missing)])
     }
 
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: DeleteItem has no
