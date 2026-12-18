@@ -21,7 +21,7 @@ _laid := src/osprey/packages/express src/osprey/packages/json src/osprey/package
 
 ## setup: Fetch Git LFS files (when present), lay locked registry packages and verify the pinned compiler.
 setup:
-	@if [ -n "$$(git lfs ls-files 2>/dev/null)" ]; then \
+	@if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ -n "$$(git lfs ls-files 2>/dev/null)" ]; then \
 		git lfs install --local --skip-repo && \
 		git -c core.hooksPath=/dev/null lfs fetch && \
 		git -c core.hooksPath=/dev/null lfs checkout; \

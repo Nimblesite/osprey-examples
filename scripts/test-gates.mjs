@@ -3,7 +3,7 @@
 // ratchet and accepts .github/workflows/ci.yml, and proves coverage.mjs enforces thresholds and ratchets.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -133,5 +133,17 @@ test("coverage.mjs enforces thresholds, rejects unmapped files and enforces mono
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, expected);
     }
+  });
+});
+
+test("make setup works outside a git repository (release source tarball)", () => {
+  withTempDir("tarball-setup-", (dir) => {
+    copyFileSync(path.join(root, "Makefile"), path.join(dir, "Makefile"));
+    mkdirSync(path.join(dir, "scripts"), { recursive: true });
+    const stub = path.join(dir, "scripts/osprey-packages.sh");
+    writeFileSync(stub, "#!/bin/sh\nexit 0\n");
+    chmodSync(stub, 0o755);
+    const result = spawnSync("make", ["-C", dir, "setup", `OSPREY=${osprey}`], { encoding: "utf8" });
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
   });
 });
