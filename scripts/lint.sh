@@ -23,7 +23,9 @@ done < <(tracked '*.py' '*.pyi' '*.pyw' '*.ts' '*.tsx' '*.mts' '*.cts')
 echo "==> No build output or registry copies in git [REPO-NO-ARTIFACTS]"
 bad=$(git ls-files -ci --exclude-standard; tracked '*.wasm' '*.o' '*.a' '*.so' '*.dylib' '*.dll' '*.exe' '*.ll' '*.zip' '*.gz')
 [ -z "$bad" ] || { echo "$bad"; exit 1; }
-raw=$(git lfs fsck --pointers 2>&1) || { echo "$raw"; exit 1; }
+raw=$(git -c core.hooksPath=/dev/null lfs fsck --pointers 2>&1) || { echo "$raw"; exit 1; }
+hooks=$(find .git/hooks -maxdepth 1 -type f ! -name '*.sample' 2>/dev/null || true)
+[ -z "$hooks" ] || { echo "git hooks are forbidden:"; echo "$hooks"; exit 1; }
 
 echo "==> One copy of each skill and rule: .claude links to .agents"
 for skill in .agents/skills/*/; do

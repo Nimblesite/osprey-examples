@@ -23,8 +23,8 @@ _laid := src/osprey/packages/express src/osprey/packages/json src/osprey/package
 ## setup: Fetch Git LFS files, lay locked registry packages and verify the pinned compiler.
 setup:
 	git lfs install --local --skip-repo
-	git lfs fetch
-	git lfs checkout
+	git -c core.hooksPath=/dev/null lfs fetch
+	git -c core.hooksPath=/dev/null lfs checkout
 	scripts/osprey-packages.sh
 	"$(_osprey)" --version
 
