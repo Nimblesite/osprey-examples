@@ -5,7 +5,7 @@
 import { expect, test } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { BROWSER_SITE, SITE, git, head, published, row, selectWord, status } from "./fixture.mjs";
+import { BROWSER_SITE, SITE, git, head, published, row, selectWord, status, openBrowserJourney, runBrowserSteps } from "./fixture.mjs";
 
 const HOME = "content/index.md";
 const POST = "content/blog/first.md";
@@ -276,12 +276,7 @@ async function rawMarkdown(page) {
 }
 
 test("an editor's session: browse, select, read highlighted code, edit, save, publish [CMS-E2E]", async ({ page }) => {
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
-  await page.goto("/");
-  for (const step of [treeAndChrome, search, highlighted, codeEditing, selection, typing, restyled, splitting, saveAndPublish, rawMarkdown, formatting, upload]) {
-    await test.step(step.name, () => step(page));
-  }
+  const errors = await openBrowserJourney(page);
+  await runBrowserSteps(test, page, [treeAndChrome, search, highlighted, codeEditing, selection, typing, restyled, splitting, saveAndPublish, rawMarkdown, formatting, upload]);
   expect(errors).toEqual([]);
 });

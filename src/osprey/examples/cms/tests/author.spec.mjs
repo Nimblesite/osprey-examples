@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { AUTHOR_PORT, AUTHOR_SITE, buildSite, git, head, out, published, row, selectWord, serveSite, siteFiles, ELEVENTY_SITE, status } from "./fixture.mjs";
+import { AUTHOR_PORT, AUTHOR_SITE, buildSite, git, head, out, published, row, selectWord, serveSite, siteFiles, ELEVENTY_SITE, status, openBrowserJourney, runBrowserSteps } from "./fixture.mjs";
 
 test.use({ baseURL: `http://127.0.0.1:${AUTHOR_PORT}` });
 
@@ -280,15 +280,10 @@ async function deleting(page) {
 }
 
 test("an author writes a post, publishes it, reads it on the built site, then deletes it [CMS-E2E]", async ({ page }) => {
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && !message.text().includes("404") && errors.push(message.text()));
-  await page.goto("/");
-  for (const step of [realTree, creating, writing, ribbonFormatted, ribbonMarkdown, guarded, history, publishing]) {
-    await test.step(step.name, () => step(page));
-  }
+  const errors = await openBrowserJourney(page, (message) => message.includes("404"));
+  await runBrowserSteps(test, page, [realTree, creating, writing, ribbonFormatted, ribbonMarkdown, guarded, history, publishing]);
   await test.step("readsLive", () => readsLive(page));
   await page.goto("/");
-  for (const step of [refreshed, deleting]) await test.step(step.name, () => step(page));
+  await runBrowserSteps(test, page, [refreshed, deleting]);
   expect(errors).toEqual([]);
 });

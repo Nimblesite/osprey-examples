@@ -216,3 +216,17 @@ export function stop(server) {
   });
 }
 
+
+export async function openBrowserJourney(page, ignoreConsoleError = () => false) {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && !ignoreConsoleError(message.text())) errors.push(message.text());
+  });
+  await page.goto("/");
+  return errors;
+}
+
+export async function runBrowserSteps(test, page, steps) {
+  for (const step of steps) await test.step(step.name, () => step(page));
+}
