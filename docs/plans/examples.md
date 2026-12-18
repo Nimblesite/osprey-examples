@@ -1,8 +1,8 @@
 # Osprey Examples
 
-- [ ] [REPO-DUPLICATION] Refactor repeated example and test code. Keep all existing scenarios and goldens.
-- [ ] [REPO-DUPLICATION] Verify the CI and editor Deslop versions both measure at most 2.9%, then ratchet the lint threshold.
-- [ ] [EXAMPLES-SUITE] Run lint and all example checks after the duplication refactor.
+- [x] [REPO-DUPLICATION] Refactor repeated example and test code. Keep all existing scenarios and goldens.
+- [x] [REPO-DUPLICATION] Verify the CI and editor Deslop versions both measure at most 2.9%, then ratchet the lint threshold.
+- [x] [EXAMPLES-SUITE] Run lint and all example checks after the duplication refactor. Lint passed. 43 of 44 example checks passed, with the existing CMS failure tracked in [osprey#679](https://github.com/Nimblesite/osprey/issues/679).
 - [ ] [AST-COMPARE-MAP] Drop `OSPREY_GC_HEAP_MB=2048` from `_ast-map` once [osprey#672](https://github.com/Nimblesite/osprey/issues/672) ships fixed: a collection frees live objects in `ast-map.py`. Check: `make _ast-map` ends `0 problems` with the default heap.
 - [x] [EXAMPLES-SUITE] Run the Git CMS's API journey (`e2e.mjs`) in `make test`, serving `tests/editor-shell/`. It found [osprey#679](https://github.com/Nimblesite/osprey/issues/679): on v0.44.1 a kept-alive server's handlers read module constants as empty, so it stays red here until a release ships the fix.
 - [ ] [EXAMPLES-SUITE] Run the Git CMS's browser journeys (the Playwright specs in `src/osprey/examples/cms/tests`). They build the editor with osprey's web host script and Osprey Native's editor app, and that build runs only inside a Native workspace (its web build calls Native's vscode-extension ABI script), so Osprey Native's CI must own them ([REPO-SPLIT-NATIVE-APPS]); today they run only by hand and osprey's CI never ran them either. Check: the Playwright specs run in Osprey Native's CI or here.
