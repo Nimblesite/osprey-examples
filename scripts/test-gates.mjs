@@ -23,7 +23,7 @@ function withTempDir(prefix, fn) {
 }
 
 function runPhases(workflowPath) {
-  const result = spawnSync(osprey, [path.join(here, "ci-phases.py"), "--run", "--quiet", "--no-warnings"], {
+  const result = spawnSync(osprey, [path.join(here, "ci-phases.py"), "--run", "--quiet", "--warnings-as-errors"], {
     cwd: root,
     env: { ...process.env, CI_WORKFLOW: workflowPath },
     encoding: "utf8",
@@ -71,6 +71,8 @@ test("ci-phases.py rejects missing phases, over-budget timeouts, phase 2 cache w
       "    needs: lint",
       "    timeout-minutes: 30",
       "    steps:",
+      "      - name: short step must not mask job timeout",
+      "        timeout-minutes: 5",
       "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
       "      - with:",
       "          name: coverage-suites",
@@ -78,7 +80,9 @@ test("ci-phases.py rejects missing phases, over-budget timeouts, phase 2 cache w
       "    needs: [test]",
       "    timeout-minutes: 5",
       "    steps:",
-      "      - run: node scripts/coverage.mjs . target/coverage/*.json",
+      "      - run: |",
+      "          # --baseline in a comment must not satisfy the ratchet",
+      "          node scripts/coverage.mjs . target/coverage/*.json",
       "  ci:",
       "    needs: [lint]",
       "",
@@ -99,6 +103,7 @@ test("ci-phases.py rejects missing phases, over-budget timeouts, phase 2 cache w
 test("coverage.mjs enforces thresholds, rejects unmapped files and enforces monotonic ratchet [COVERAGE-RATCHET]", () => {
   withTempDir("cov-gate-", (dir) => {
     const thresholds = writeJson(dir, "thresholds.json", { default_threshold: 90, projects: { "src/osprey/examples/demo": 95 } });
+    const emptyProjects = writeJson(dir, "empty.json", { default_threshold: 90, projects: {} });
     const higherBase = writeJson(dir, "higher-base.json", { default_threshold: 90, projects: { "src/osprey/examples/demo": 96 } });
     const removedBase = writeJson(dir, "removed-base.json", {
       default_threshold: 90,
@@ -121,6 +126,8 @@ test("coverage.mjs enforces thresholds, rejects unmapped files and enforces mono
       [[thresholds, [good, stray], null], /in no project/],
       [[thresholds, [good], higherBase], /threshold 95% is below baseline 96%/],
       [[thresholds, [good], removedBase], /threshold 90% was removed/],
+      [[thresholds, [good], path.join(dir, "missing-baseline.json")], /baseline file not found/],
+      [[emptyProjects, [good], null], /defines no projects/],
     ]) {
       const result = runCoverage(...args);
       assert.notEqual(result.status, 0);

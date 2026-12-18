@@ -2,7 +2,7 @@
 // remote, the server compiled under a memory model, the Osprey Native editor's web build, and the
 // server's lifecycle. Shared by the API session (e2e.mjs) and the browser session (editor.spec.mjs).
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { once } from "node:events";
 import http from "node:http";
@@ -141,9 +141,12 @@ export const published = (site) => execFileSync("git", ["--git-dir", `${site}.gi
 /** Compile the server under `memory` and return its binary (or reuse a Phase 1 cached binary). */
 export function build(memory) {
   const prebuilt = process.env[`CMS_BIN_${memory.toUpperCase()}`];
-  if (prebuilt) return prebuilt;
+  if (prebuilt) {
+    if (!existsSync(prebuilt)) throw new Error(`[${memory}] missing cached binary ${prebuilt}`);
+    return prebuilt;
+  }
   const binary = path.join(out, `cms-${memory}`);
-  const args = [project, "--compile", "--quiet", "--no-warnings", `--memory=${memory}`, "-o", binary];
+  const args = [project, "--compile", "--quiet", "--warnings-as-errors", `--memory=${memory}`, "-o", binary];
   try {
     execFileSync(osprey, args, { stdio: ["ignore", "pipe", "pipe"], timeout: BUILD_MS });
   } catch (error) {

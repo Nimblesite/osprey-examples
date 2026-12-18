@@ -47,11 +47,17 @@ def job_header(line):
     return startsWith(line, "  ") and not startsWith(line, "   ") and endsWith(trim(line), ":") and not startsWith(trim(line), "#")
 
 
+def job_field(line):
+    return startsWith(line, "    ") and not startsWith(line, "     ")
+
+
 def with_field(job, line):
     t = trim(line)
-    if startsWith(t, "needs:"):
+    if startsWith(t, "#"):
+        return job
+    elif job_field(line) and startsWith(t, "needs:"):
         return Job(name=job.name, needs=needs_of(drop(t, len("needs:"))), timeout=job.timeout, coverage=job.coverage, writes_cache=job.writes_cache, uses_baseline=job.uses_baseline)
-    elif startsWith(t, "timeout-minutes:"):
+    elif job_field(line) and startsWith(t, "timeout-minutes:"):
         minutes = unwrap_or(parseInt(trim(drop(t, len("timeout-minutes:")))), 0)
         return Job(name=job.name, needs=job.needs, timeout=minutes, coverage=job.coverage, writes_cache=job.writes_cache, uses_baseline=job.uses_baseline)
     elif startsWith(t, "name: coverage-"):
