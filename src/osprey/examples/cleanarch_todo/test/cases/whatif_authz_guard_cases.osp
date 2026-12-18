@@ -88,8 +88,7 @@ module WhatIfAuthzGuardCases {
             settledReply(pair, guardPurgeLadder(2)),
             settledReply(five, guardPurgeLadder(5))
         ])
-        checkAll("four store sizes: rows equal the seeds after every probe [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
-            authzReadsEveryBranch([bare, solo, pair, five]),
+        authzChecks("four store sizes: rows equal the seeds after every probe [EXAMPLE-CLEANARCH-INV-ONESHOT]", [bare, solo, pair, five], [
             answeredThree(bare), answeredThree(pair), length(five.items) == 0,
             structuralEquals(bare.lists, []),
             structuralEquals(authzTitlesOf(solo.lists), ["Solo"]),
@@ -117,8 +116,7 @@ module WhatIfAuthzGuardCases {
         let five = authzAsAnonymous(authzFiveLists(), [], PurgeTodoLists)
         // The ladder is store-independent: only the count follows the seeds.
         expect(five.settled, guardPurgeLadder(5))
-        checkAll("three runs: exact branch texts, rows restored, events empty [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
-            authzReadsEveryBranch([probe, again, five]),
+        authzChecks("three runs: exact branch texts, rows restored, events empty [EXAMPLE-CLEANARCH-INV-ONESHOT]", [probe, again, five], [
             answeredThree(probe), answeredThree(again), answeredThree(five),
             authzListsKept(probe),
             authzItemsKept(probe),
@@ -166,8 +164,7 @@ module WhatIfAuthzGuardCases {
         let purge = authzAcrossPair(TodoHarness::anonymous(), PurgeTodoLists)
         // The full ladder: Unauthorized, then "not in role", then the purge of two lists.
         expect(purge.settled, guardPurgeLadder(2))
-        checkAll("the two guarded requests, three branches each [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
-            authzReadsEveryBranch([reads, purge]),
+        authzChecks("the two guarded requests, three branches each [EXAMPLE-CLEANARCH-INV-ONESHOT]", [reads, purge], [
             answeredThree(reads), answeredThree(purge),
             length(reads.items) == 3, length(purge.items) == 3,
             authzListsKept(reads), authzListsKept(purge),
@@ -211,8 +208,7 @@ module WhatIfAuthzGuardCases {
             structuralEquals(mapList(TodoProbe::principals(), fn(who) => who.name), ["", "alice@example.com", "admin@example.com"])
         ])
         match reports {
-            [first, second, third] => checkAll("three explicit starts agree branch for branch", [
-                authzReadsEveryBranch(reports),
+            [first, second, third] => authzChecks("three explicit starts agree branch for branch", reports, [
                 structuralEquals(authzBranchTexts(first), authzBranchTexts(second)),
                 structuralEquals(authzBranchTexts(second), authzBranchTexts(third))
             ])

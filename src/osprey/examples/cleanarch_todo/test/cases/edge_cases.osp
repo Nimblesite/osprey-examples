@@ -81,7 +81,7 @@ module EdgeCases {
             made.status == 201,
             contains(made.headers, "Location: /api/TodoItems/1\r\n")
         ])
-        let seeds = TodoHarness::withItems(TodoHarness::shopping(), [TodoHarness::seedItem(1, 1, "Milk", false)])
+        let seeds = TodoHarness::milkStore(false)
         let path = "/api/TodoItems/UpdateDetail/1"
         let body = "{\"id\":1,\"listId\":1,\"priority\":2,\"note\":\"soon\"}"
         let detail = adminAt(seeds, "PATCH", path, body)

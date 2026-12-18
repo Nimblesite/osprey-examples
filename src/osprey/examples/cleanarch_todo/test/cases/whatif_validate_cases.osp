@@ -91,24 +91,29 @@ fn fixEndsAndFour(probe) = [fixEndsAgree(probe), length(probe.settled) == 4]
 /// The one shape every case here takes: probe `request` as the administrator
 /// over `lists` and `items`, expect the four branch answers, and prove the
 /// probe kept nothing — plus whatever `extra` checks the case needs.
-fn fixCase(why, lists, items, request, answers, extra) = {
-    let probe = TodoHarness::probed(TodoHarness::admin(), TodoHarness::seeded(lists, items), WhichFixesWork { request: request })
+fn fixing(principal, seeds, request) =
+    TodoHarness::probed(principal, seeds, WhichFixesWork { request: request })
+
+fn fixCase(why, seeds, request, answers, extra) = {
+    let probe = fixing(TodoHarness::admin(), seeds, request)
     expect(probe.settled, answers)
-    TodoHarness::holds(why, listConcat(fixUndone(probe, lists, items), extra(probe)))
+    TodoHarness::holds(why, listConcat(fixUndone(probe, seeds.lists, seeds.items), extra(probe)))
 }
 
 /// `fixCase` over the standard two-list three-item seeds, nothing extra.
-fn fixChecked(why, request, answers) = fixCase(why, retryLists(), retryItems(), request, answers, fixNothing)
-fn fixItemEdit(why, request, answers) = fixCase(why, retryLists(), retryItems(), request, answers, fixEndsAgreeToo)
+fn fixChecked(why, request, answers) = fixCase(why, TodoHarness::pair(), request, answers, fixNothing)
+fn fixItemEdit(why, request, answers) = fixCase(why, TodoHarness::pair(), request, answers, fixEndsAgreeToo)
 
 /// `fixChecked` over the seeds whose second list title is 250 x characters.
-fn fixLongChecked(why, request, answers) = fixCase(why, fixLongSeeds(), retryItems(), request, answers, fixNothing)
+fn fixLongChecked(why, request, answers) =
+    fixCase(why, TodoHarness::seeded(fixLongSeeds(), retryItems()), request, answers, fixNothing)
 
 /// `fixChecked` over the seeds whose second list title starts with the 200-character prefix.
-fn fixPrefixChecked(why, request, answers) = fixCase(why, fixPrefixSeeds(), retryItems(), request, answers, fixNothing)
+fn fixPrefixChecked(why, request, answers) =
+    fixCase(why, TodoHarness::seeded(fixPrefixSeeds(), retryItems()), request, answers, fixNothing)
 
 /// One WhichFixesWork probe over the standard seeds, started as `principal`.
-fn fixProbed(principal, request) = TodoHarness::probed(principal, TodoHarness::seeded(retryLists(), retryItems()), WhichFixesWork { request: request })
+fn fixProbed(principal, request) = fixing(principal, TodoHarness::pair(), request)
 
 /// No extra checks.
 fn fixNothing(_probe) = []
@@ -307,11 +312,11 @@ module WhatIfValidateCases {
     /// `length(seedLists) + 1` and every branch reopens the same snapshot, so all
     /// four branches answer the same id whatever the seeds, and none of them keeps it.
     export fn seedCountSetsNewIdCase() = {
-        fixCase("no seeds: the first list id is 1 in all four branches", [], [],
+        fixCase("no seeds: the first list id is 1 in all four branches", TodoHarness::empty(),
             newList("Travel", "#D98B2B"), fixAll(createdId(1)), fixFourAnswers)
-        fixCase("two seeds: every branch answers 3", retryLists(), retryItems(),
+        fixCase("two seeds: every branch answers 3", TodoHarness::pair(),
             newList("Travel", "#D98B2B"), createsList(), fixFourAnswers)
-        fixCase("three seeds: every branch answers 4 and the rows stay the seeds", fixAbcSeeds(), retryItems(),
+        fixCase("three seeds: every branch answers 4 and the rows stay the seeds", TodoHarness::seeded(fixAbcSeeds(), retryItems()),
             newList("Travel", "#D98B2B"), createsItem(), fixFourAnswers)
     }
 
@@ -320,13 +325,13 @@ module WhatIfValidateCases {
     /// and `fixes()` spells the exact branch order.
     export fn runCountIsFixesCase() = {
         expect(TodoProbe::fixes(), ["as sent", "title trimmed", "title cut to 200 characters", "default colour"])
-        fixCase("CreateList runs four times", retryLists(), retryItems(),
+        fixCase("CreateList runs four times", TodoHarness::pair(),
             newList("Travel", ""), createsList(), fixFourAnswers)
-        fixCase("UpdateList runs four times", retryLists(), retryItems(),
+        fixCase("UpdateList runs four times", TodoHarness::pair(),
             editList(1, "Renamed", "#26A69A"), fixAll(updatedOk()), fixFourAnswers)
-        fixCase("CreateItem runs four times", retryLists(), retryItems(),
+        fixCase("CreateItem runs four times", TodoHarness::pair(),
             newItem(2, "Fresh"), createsItem(), fixFourAnswers)
-        fixCase("UpdateItem runs four times", retryLists(), retryItems(),
+        fixCase("UpdateItem runs four times", TodoHarness::pair(),
             editItem(3, "Tax", true), fixAll(updatedOk()), fixEndsAndFour)
     }
 

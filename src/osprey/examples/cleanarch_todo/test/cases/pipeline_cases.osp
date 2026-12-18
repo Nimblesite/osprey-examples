@@ -54,7 +54,7 @@ module PipelineCases {
     /// Domain events publish after the request settles, once each, through
     /// the LogTodoItemCompleted handler's line.
     export fn eventPublicationCase() = {
-        let seeds = TodoHarness::withItems(TodoHarness::shopping(), [TodoHarness::seedItem(1, 1, "Milk", false)])
+        let seeds = TodoHarness::milkStore(false)
         let heard = logged(0, seeds, editItem(1, "Milk", true))
         checkAll("the completion event publishes once, after settling", [
             length(heard.events) == 1,

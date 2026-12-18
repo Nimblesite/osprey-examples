@@ -150,6 +150,13 @@ module TodoHarness {
     /// One list, Shopping grey, and nothing else: a new list's id is 2.
     export fn shopping() = listsOnly([seedList(1, "Shopping", TodoDomain::grey())])
 
+    export fn milkStore(done) = withItems(shopping(), [seedItem(1, 1, "Milk", done)])
+
+    export fn milkAndTax(taxDone) = withItems(pairLists(), [
+        seedItem(1, 1, "Milk", false),
+        seedItem(2, 2, "Tax", taxDone)
+    ])
+
     /// One list, Solo green, and nothing else.
     export fn solo() = listsOnly([seedList(1, "Solo", "#4CAF50")])
 

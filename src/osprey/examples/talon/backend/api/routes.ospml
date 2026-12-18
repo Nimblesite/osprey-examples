@@ -94,12 +94,23 @@ module Api
         perform Audit.log line
         json 200 (Accounts::json (load id))
 
-    onDeposit : string -> HttpResponse ! [Ledger::Store, Audit]
-    onDeposit body =
+    type AccountOperation = Deposit | Withdraw
+
+    accountMovement : string -> AccountOperation -> HttpResponse ! [Ledger::Store, Audit]
+    accountMovement body operation =
         m = movement body "account"
         match admitted (m, \() => validAccount m.account)
-            Error why => reject "deposit to account #${m.account}" why
-            Success _ => deposited m
+            Error why => reject "${accountAction operation} account #${m.account}" why
+            Success _ => match operation
+                Deposit => deposited m
+                Withdraw => withdrawn m
+
+    accountAction operation = match operation
+        Deposit => "deposit to"
+        Withdraw => "withdraw from"
+
+    onDeposit : string -> HttpResponse ! [Ledger::Store, Audit]
+    onDeposit body = accountMovement body Deposit
 
     // A credit is never refused: audit it and answer with the account as it stands.
     deposited m =
@@ -107,11 +118,7 @@ module Api
         landedAccount "deposit ${amount m} -> account #${m.account} (${m.note})" m.account
 
     onWithdraw : string -> HttpResponse ! [Ledger::Store, Audit]
-    onWithdraw body =
-        m = movement body "account"
-        match admitted (m, \() => validAccount m.account)
-            Error why => reject "withdraw from account #${m.account}" why
-            Success _ => withdrawn m
+    onWithdraw body = accountMovement body Withdraw
 
     // A debit the storage refuses is audited and answered as the 422 it earned.
     withdrawn m = match perform Ledger::Store.debit m.account m.cents m.note

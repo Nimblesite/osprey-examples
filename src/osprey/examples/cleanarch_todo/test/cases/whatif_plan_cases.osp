@@ -31,10 +31,7 @@ fn planWideSeeds(listId, count) = mapList(planDescWidths(count), fn(w) =>
 fn planWidePage(count, from, to, total, hasPrevious, hasNext) = Success { value: ItemsPageView { rows: mapList(planWidths(from, to), fn(w) => ItemView { id: satAdd(satSub(count, w), 1), title: retryWide(w), done: false, priority: "None", note: "" }), totalCount: total, hasPrevious: hasPrevious, hasNext: hasNext } }
 
 /// Items titled `titles` in `listId`, seeded in that order (id = position), done exactly for `flipped`.
-fn planSeeds(listId, titles, flipped) = foldList(titles, { next: 1, rows: [] }, fn(walk, title) => {
-        next: satAdd(walk.next, 1),
-        rows: listAppend(walk.rows, TodoHarness::seedItem(walk.next, listId, title, listContains(flipped, title)))
-}).rows
+fn planSeeds(listId, titles, flipped) = TodoHarness::itemsFrom(1, listId, titles, flipped)
 
 /// A seeded row exactly as every query reports it: priority "None", no note.
 
@@ -64,6 +61,8 @@ fn planTitles(answers, at) = mapList(planRows(answers, at), fn(row) => row.title
 fn planTitlesAre(report, branch, expected) = structuralEquals(planTitles(report.settled, branch), expected)
 
 fn planIds(answers, at) = mapList(planRows(answers, at), fn(row) => row.id)
+
+fn planIdsAre(report, branch, expected) = structuralEquals(planIds(report.settled, branch), expected)
 
 fn planCount(answers, at) = length(planRows(answers, at))
 
@@ -97,11 +96,23 @@ fn planShaped(answers, total, counts, nexts) = foldList(range(0, 4) |> toList, t
 /// Two readings per shape and the harness reading; four answers; no event.
 fn planCalm(plan) = plan.readings == 9 && length(plan.settled) == 4 && length(plan.events) == 0
 
+fn planVitals(reports) = foldList(reports, [], fn(checks, plan) =>
+    listConcat(checks, [plan.readings == 9, length(plan.settled) == 4, length(plan.events) == 0]))
+
+fn emptyTotals(report) = mapList([0, 1, 2, 3], fn(branch) => planTotal(report.settled, branch) == 0)
+
+fn checkPlan(plan, expected, label, total, counts, nexts, checks) = {
+    expect(plan.settled, expected)
+    TodoHarness::holds(label, listConcat([planCalm(plan), planShaped(plan.settled, total, counts, nexts)], checks))
+}
+
 /// The stored rows as the queries see them, in stored order.
 fn planStoredDones(items) = mapList(items, fn(item) => item.done)
 
 /// One PagePlan probe over a single seeded list titled `title` in `colour`, asked as the administrator.
-fn planOneList(title, colour, seeds) = TodoHarness::probed(TodoHarness::admin(), TodoHarness::seeded([TodoHarness::seedList(1, title, colour)], seeds), PagePlan { listId: 1 })
+fn probePage(principal, seeds, listId) = TodoHarness::probed(principal, seeds, PagePlan { listId: listId })
+fn planOneList(title, colour, seeds) =
+    probePage(TodoHarness::admin(), TodoHarness::seeded([TodoHarness::seedList(1, title, colour)], seeds), 1)
 
 /// Branch titles: pages 1 and 2 of 5 answer `first` and `second`; both wide pages answer `wide`.
 fn planTitlesFour(plan, first, second, wide) = planTitlesAre(plan, 0, first)
@@ -111,6 +122,22 @@ fn planTitlesFour(plan, first, second, wide) = planTitlesAre(plan, 0, first)
 
 /// The four asks over a split page: five rows then the rest on pages 1 and 2 of 5, then the whole twice.
 fn planSplit(first, rest, total) = [pageReply(first, total, false, true), pageReply(rest, total, true, false), pageReply(listConcat(first, rest), total, false, false), pageReply(listConcat(first, rest), total, false, false)]
+
+/// Two short pages and two full pages, with independently specified row order.
+fn checkSplitPlan(plan, first, rest, seeds, label, checks) = {
+    let all = listConcat(first, rest)
+    let total = length(all)
+    let titles = mapList(all, fn(row) => row.title)
+    let counts = [length(first), length(rest), total, total]
+    let ordered = [
+        planTitlesFour(plan, authzTitlesOf(first), authzTitlesOf(rest), titles),
+        planIdsAre(plan, 0, retryItemIds(first)),
+        planIdsAre(plan, 1, retryItemIds(rest)),
+        structuralEquals(plan.items, seeds),
+        structuralEquals(authzTitlesOf(plan.items), authzTitlesOf(seeds))
+    ]
+    checkPlan(plan, planSplit(first, rest, total), label, total, counts, nextFirstOnly, listConcat(ordered, checks))
+}
 
 /// The probe kept every seed row and its one seeded list titled `title` in `colour` exactly.
 fn planKeptOneList(plan, title, colour, seeds) = structuralEquals(plan.items, seeds) && structuralEquals(plan.lists, [TodoHarness::seedList(1, title, colour)])
@@ -127,15 +154,16 @@ module WhatIfPlanCases {
         let first5 = planRowsFrom([3, 6, 2, 5, 4], ["d", "n", "o", "p", "s"], "p")
         let all6 = listAppend(first5, itemView(1, "t", false))
         // N=6: (1,5) five rows, hasNext 5 < 6 true; (2,5) the sixth alone; (1,10) and (1,50) all six
-        expect(plan.settled, [pageReply(first5, 6, false, true), pageReply([itemView(1, "t", false)], 6, true, false), pageReply(all6, 6, false, false), pageReply(all6, 6, false, false)])
-        checkAll("four cases in shapes() order; sorting is by title, not id or seed order", [
+        checkPlan(plan, [pageReply(first5, 6, false, true), pageReply([itemView(1, "t", false)], 6, true, false), pageReply(all6, 6, false, false), pageReply(all6, 6, false, false)],
+            "four cases in shapes() order; sorting is by title, not id or seed order", 6, [5, 1, 6, 6], nextFirstOnly, [
                 structuralEquals(TodoProbe::shapes(), ["page 1 of 5", "page 2 of 5", "page 1 of 10", "page 1 of 50"]),
                 length(TodoProbe::shapes()) == 4,
-                planCalm(plan), length(plan.items) == 6,
+                length(plan.items) == 6,
                 planTitlesFour(plan, ["d", "n", "o", "p", "s"], ["t"], ["d", "n", "o", "p", "s", "t"]),
-                structuralEquals(planIds(plan.settled, 0), [3, 6, 2, 5, 4]), structuralEquals(planIds(plan.settled, 1), [1]),
-                planShaped(plan.settled, 6, [5, 1, 6, 6], nextFirstOnly),
-                planRowIs(plan.settled, 0, 0, itemView(3, "d", false)), planSplitRowsAre(plan.settled, 3, itemView(5, "p", true), 0, itemView(1, "t", false)),
+                planIdsAre(plan, 0, [3, 6, 2, 5, 4]),
+                planIdsAre(plan, 1, [1]),
+                planRowIs(plan.settled, 0, 0, itemView(3, "d", false)),
+                planSplitRowsAre(plan.settled, 3, itemView(5, "p", true), 0, itemView(1, "t", false)),
                 planKeptOneList(plan, "Work", "#78909C", seeds)
         ])
     }
@@ -148,14 +176,16 @@ module WhatIfPlanCases {
         let others = planSeeds(2, ["K1", "K2"], [])
         let plan = planOneList("Empty", "#26A69A", others)
         // no rows in list 1: rows [], totalCount 0, hasNext p*s < 0 false; branch 2 keeps hasPrevious true
-        expect(plan.settled, planWhole([], 0))
-        checkAll("four empty pages for the asked list only; the other list's rows stay put", [
-                planCalm(plan), length(plan.items) == 2,
+        checkPlan(plan, planWhole([], 0),
+            "four empty pages for the asked list only; the other list's rows stay put", 0, [0, 0, 0, 0], nextNone, [
+                length(plan.items) == 2,
                 planTitlesFour(plan, [], [], []),
-                structuralEquals(planRows(plan.settled, 0), []), structuralEquals(planRows(plan.settled, 1), []),
-                planShaped(plan.settled, 0, [0, 0, 0, 0], nextNone),
-                planKeptOneList(plan, "Empty", "#26A69A", others), structuralEquals(authzTitlesOf(plan.items), ["K1", "K2"]),
-                structuralEquals(retryItemIds(plan.items), [1, 2]), structuralEquals(planStoredDones(plan.items), [false, false])
+                structuralEquals(planRows(plan.settled, 0), []),
+                structuralEquals(planRows(plan.settled, 1), []),
+                planKeptOneList(plan, "Empty", "#26A69A", others),
+                structuralEquals(authzTitlesOf(plan.items), ["K1", "K2"]),
+                structuralEquals(retryItemIds(plan.items), [1, 2]),
+                structuralEquals(planStoredDones(plan.items), [false, false])
         ])
     }
 
@@ -165,27 +195,22 @@ module WhatIfPlanCases {
     /// the same four pages ([EXAMPLE-CLEANARCH-INV-ONESHOT] readings 9 for each ask).
     export fn planMissingListCase() = {
         let lists = [TodoHarness::seedList(1, "Work", "#5C6BC0")]
-        let gone = TodoHarness::probed(TodoHarness::admin(), TodoHarness::listsOnly(lists), PagePlan { listId: 99 })
-        let bare = TodoHarness::probed(TodoHarness::admin(), TodoHarness::listsOnly(lists), PagePlan { listId: 1 })
+        let store = TodoHarness::listsOnly(lists)
+        let gone = probePage(TodoHarness::admin(), store, 99)
+        let bare = probePage(TodoHarness::admin(), store, 1)
         // no items anywhere: both asks plan four empty pages; hasPrevious follows pageNumber alone
         let empty = planWhole([], 0)
-        TodoHarness::settledAs([
-            { run: gone, reply: empty },
-            { run: bare, reply: empty }
-        ])
-        checkAll("a missing listId and a bare list row both plan four empty pages", [
-                gone.readings == 9, bare.readings == 9,
-                length(gone.settled) == 4, length(bare.settled) == 4,
-                length(gone.events) == 0, length(bare.events) == 0,
-                planTotal(gone.settled, 0) == 0, planTotal(gone.settled, 1) == 0, planTotal(gone.settled, 2) == 0, planTotal(gone.settled, 3) == 0,
-                planTotal(bare.settled, 0) == 0, planTotal(bare.settled, 1) == 0, planTotal(bare.settled, 2) == 0, planTotal(bare.settled, 3) == 0,
-                planCount(gone.settled, 0) == 0, planCount(gone.settled, 1) == 0, planCount(gone.settled, 2) == 0, planCount(gone.settled, 3) == 0,
+        TodoHarness::settledAs(mapList([gone, bare], fn(plan) => settledReply(plan, empty)))
+        let repeated = listConcat(planVitals([gone, bare]), listConcat(emptyTotals(gone), emptyTotals(bare)))
+        TodoHarness::holds("a missing listId and a bare list row both plan four empty pages", listConcat(repeated, listConcat(
+            mapList([0, 1, 2, 3], fn(branch) => planCount(gone.settled, branch) == 0),
+            [
                 planCount(bare.settled, 0) == 0, planCount(bare.settled, 3) == 0,
                 planFlags(gone.settled, 1, true, false), planFlags(gone.settled, 3, false, false),
                 planFlags(bare.settled, 0, false, false), planFlags(bare.settled, 2, false, false),
                 structuralEquals(gone.items, []), structuralEquals(bare.items, []),
                 structuralEquals(gone.lists, lists), structuralEquals(bare.lists, lists)
-        ])
+            ])))
     }
 
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT] one done row: page 1 of 5/10/50 answers it
@@ -197,14 +222,16 @@ module WhatIfPlanCases {
         let plan = planOneList("Solo", "#D98B2B", seeds)
         let done = [itemView(1, "Q", true)]
         // totalCount 1: page 2 is empty; hasNext 5 < 1, 10 < 1 and 50 < 1 are all false
-        expect(plan.settled, planWhole(done, 1))
-        checkAll("the single done row repeats on pages 1 of 5/10/50 and never on page 2", [
-                planCalm(plan),
+        checkPlan(plan, planWhole(done, 1),
+            "the single done row repeats on pages 1 of 5/10/50 and never on page 2", 1, [1, 0, 1, 1], nextNone, [
                 planTitlesFour(plan, ["Q"], [], ["Q"]),
-                structuralEquals(planIds(plan.settled, 0), [1]), structuralEquals(planIds(plan.settled, 2), [1]), structuralEquals(planIds(plan.settled, 3), [1]),
-                planShaped(plan.settled, 1, [1, 0, 1, 1], nextNone),
-                planRowIs(plan.settled, 0, 0, itemView(1, "Q", true)), planRowIs(plan.settled, 3, 0, itemView(1, "Q", true)),
-                planKeptOneList(plan, "Solo", "#D98B2B", seeds), structuralEquals(authzTitlesOf(plan.items), ["Q"]),
+                planIdsAre(plan, 0, [1]),
+                planIdsAre(plan, 2, [1]),
+                planIdsAre(plan, 3, [1]),
+                planRowIs(plan.settled, 0, 0, itemView(1, "Q", true)),
+                planRowIs(plan.settled, 3, 0, itemView(1, "Q", true)),
+                planKeptOneList(plan, "Solo", "#D98B2B", seeds),
+                structuralEquals(authzTitlesOf(plan.items), ["Q"]),
                 structuralEquals(planStoredDones(plan.items), [true])
         ])
     }
@@ -220,15 +247,17 @@ module WhatIfPlanCases {
         let titles = ["1", "10", "2", "20"]
         let rows = planRowsFrom(ids, titles, "2")
         // sorted 1(id3), 10(id1), 2(id2, done), 20(id4); N=4: (2,5) empty, all hasNext false
-        expect(plan.settled, planWhole(rows, 4))
-        checkAll("title order 1,10,2,20 on pages 1 of 5/10/50; page 2 of 5 plans nothing", [
-                planCalm(plan),
+        checkPlan(plan, planWhole(rows, 4),
+            "title order 1,10,2,20 on pages 1 of 5/10/50; page 2 of 5 plans nothing", 4, [4, 0, 4, 4], nextNone, [
                 planTitlesFour(plan, titles, [], titles),
-                structuralEquals(planIds(plan.settled, 0), ids), structuralEquals(planIds(plan.settled, 2), ids),
-                planShaped(plan.settled, 4, [4, 0, 4, 4], nextNone),
-                planRowIs(plan.settled, 0, 2, itemView(2, "2", true)), planRowIs(plan.settled, 3, 0, itemView(3, "1", false)),
-                structuralEquals(plan.items, seeds), structuralEquals(authzTitlesOf(plan.items), ["10", "2", "1", "20"]),
-                structuralEquals(retryItemIds(plan.items), [1, 2, 3, 4]), structuralEquals(planStoredDones(plan.items), [false, true, false, false])
+                planIdsAre(plan, 0, ids),
+                planIdsAre(plan, 2, ids),
+                planRowIs(plan.settled, 0, 2, itemView(2, "2", true)),
+                planRowIs(plan.settled, 3, 0, itemView(3, "1", false)),
+                structuralEquals(plan.items, seeds),
+                structuralEquals(authzTitlesOf(plan.items), ["10", "2", "1", "20"]),
+                structuralEquals(retryItemIds(plan.items), [1, 2, 3, 4]),
+                structuralEquals(planStoredDones(plan.items), [false, true, false, false])
         ])
     }
 
@@ -246,8 +275,8 @@ module WhatIfPlanCases {
         checkAll("five rows on pages 1 of 5/10/50 and an empty page 2; the page boundary holds", [
                 planCalm(plan), length(plan.items) == 5,
                 planTitlesFour(plan, titles, [], titles),
-                structuralEquals(planIds(plan.settled, 0), descendingFive), structuralEquals(planIds(plan.settled, 2), descendingFive),
-                structuralEquals(planIds(plan.settled, 3), descendingFive),
+                planIdsAre(plan, 0, descendingFive), planIdsAre(plan, 2, descendingFive),
+                planIdsAre(plan, 3, descendingFive),
                 planTotal(plan.settled, 0) == 5, planTotal(plan.settled, 1) == 5, planTotal(plan.settled, 2) == 5, planTotal(plan.settled, 3) == 5,
                 planCount(plan.settled, 0) == 5, planCount(plan.settled, 1) == 0,
                 planFlags(plan.settled, 0, false, false), planFlags(plan.settled, 1, true, false),
@@ -267,15 +296,8 @@ module WhatIfPlanCases {
         let first5 = planRowsFrom([4, 8, 5, 9, 3], ["b", "c", "d", "e", "f"], "f")
         let last4 = planRowsFrom([7, 2, 6, 1], ["g", "h", "i", "j"], "")
         // sorted b(4),c(8),d(5),e(9),f(3 done),g(7),h(2),i(6),j(1); N=9: 5 + 4 across the (1,5)/(2,5) seam
-        expect(plan.settled, planSplit(first5, last4, 9))
-        checkAll("5 + 4 rows split at the (1,5)/(2,5) seam, then all nine twice over", [
-                planCalm(plan),
-                planTitlesFour(plan, ["b", "c", "d", "e", "f"], ["g", "h", "i", "j"], ["b", "c", "d", "e", "f", "g", "h", "i", "j"]),
-                structuralEquals(planIds(plan.settled, 0), [4, 8, 5, 9, 3]), structuralEquals(planIds(plan.settled, 1), [7, 2, 6, 1]),
-                planShaped(plan.settled, 9, [5, 4, 9, 9], nextFirstOnly),
+        checkSplitPlan(plan, first5, last4, seeds, "5 + 4 rows split at the (1,5)/(2,5) seam, then all nine twice over", [
                 planSplitRowsAre(plan.settled, 4, itemView(3, "f", true), 0, itemView(7, "g", false)),
-                structuralEquals(plan.items, seeds),
-                structuralEquals(authzTitlesOf(plan.items), ["j", "h", "f", "b", "d", "i", "g", "c", "e"]),
                 structuralEquals(planStoredDones(plan.items), [false, false, true, false, false, false, false, false, false])
         ])
     }
@@ -290,16 +312,9 @@ module WhatIfPlanCases {
         let first5 = planRowsFrom([8, 7, 6, 4, 3], ["f", "h", "j", "l", "n"], "l")
         let last5 = planRowsFrom([2, 1, 5, 9, 10], ["p", "r", "t", "v", "x"], "")
         // sorted f(8),h(7),j(6),l(4 done),n(3),p(2),r(1),t(5),v(9),x(10); N=10: page 2 of 5 is rows 6..10
-        expect(plan.settled, planSplit(first5, last5, 10))
-        checkAll("5 + 5 rows on pages of 5; one full page of 10 twice with hasNext false", [
-                planCalm(plan),
-                planTitlesFour(plan, ["f", "h", "j", "l", "n"], ["p", "r", "t", "v", "x"], ["f", "h", "j", "l", "n", "p", "r", "t", "v", "x"]),
-                structuralEquals(planIds(plan.settled, 0), [8, 7, 6, 4, 3]), structuralEquals(planIds(plan.settled, 1), [2, 1, 5, 9, 10]),
-                planShaped(plan.settled, 10, [5, 5, 10, 10], nextFirstOnly),
+        checkSplitPlan(plan, first5, last5, seeds, "5 + 5 rows on pages of 5; one full page of 10 twice with hasNext false", [
                 planSplitRowsAre(plan.settled, 3, itemView(4, "l", true), 4, itemView(10, "x", false)),
-                planRowIs(plan.settled, 2, 9, itemView(10, "x", false)),
-                structuralEquals(plan.items, seeds),
-                structuralEquals(authzTitlesOf(plan.items), ["r", "p", "n", "l", "t", "j", "h", "f", "v", "x"])
+                planRowIs(plan.settled, 2, 9, itemView(10, "x", false))
         ])
     }
 
@@ -314,15 +329,16 @@ module WhatIfPlanCases {
         let z58 = planRowsFrom([5, 11, 9, 4, 7], ["z5", "z5x", "z6", "z7", "z8"], "z5x")
         let all11 = listAppend(listConcat(z04, z58), itemView(2, "z9", false))
         // sorted z0(10),z1(1),z2(6),z3(3),z4(8),z5(5),z5x(11 done),z6(9),z7(4),z8(7),z9(2)
-        expect(plan.settled, [pageReply(z04, 11, false, true), pageReply(z58, 11, true, true), pageReply(listConcat(z04, z58), 11, false, true), pageReply(all11, 11, false, false)])
-        checkAll("5 + 5 + 10 + 11 rows; z5x sorts between z5 and z6 by characters alone", [
-                planCalm(plan),
-                planTitlesAre(plan, 0, ["z0", "z1", "z2", "z3", "z4"]), planTitlesAre(plan, 1, ["z5", "z5x", "z6", "z7", "z8"]),
+        checkPlan(plan, [pageReply(z04, 11, false, true), pageReply(z58, 11, true, true), pageReply(listConcat(z04, z58), 11, false, true), pageReply(all11, 11, false, false)],
+            "5 + 5 + 10 + 11 rows; z5x sorts between z5 and z6 by characters alone", 11, [5, 5, 10, 11], [true, true, true, false], [
+                planTitlesAre(plan, 0, ["z0", "z1", "z2", "z3", "z4"]),
+                planTitlesAre(plan, 1, ["z5", "z5x", "z6", "z7", "z8"]),
                 planTitlesAre(plan, 2, ["z0", "z1", "z2", "z3", "z4", "z5", "z5x", "z6", "z7", "z8"]),
                 planTitlesAre(plan, 3, ["z0", "z1", "z2", "z3", "z4", "z5", "z5x", "z6", "z7", "z8", "z9"]),
-                structuralEquals(planIds(plan.settled, 0), [10, 1, 6, 3, 8]), structuralEquals(planIds(plan.settled, 1), [5, 11, 9, 4, 7]),
-                planShaped(plan.settled, 11, [5, 5, 10, 11], [true, true, true, false]),
-                planRowIs(plan.settled, 1, 1, itemView(11, "z5x", true)), planRowIs(plan.settled, 3, 10, itemView(2, "z9", false)),
+                planIdsAre(plan, 0, [10, 1, 6, 3, 8]),
+                planIdsAre(plan, 1, [5, 11, 9, 4, 7]),
+                planRowIs(plan.settled, 1, 1, itemView(11, "z5x", true)),
+                planRowIs(plan.settled, 3, 10, itemView(2, "z9", false)),
                 planRowIs(plan.settled, 0, 0, itemView(10, "z0", false)),
                 structuralEquals(plan.items, seeds),
                 structuralEquals(authzTitlesOf(plan.items), ["z1", "z9", "z3", "z7", "z5", "z2", "z8", "z4", "z6", "z0", "z5x"])
@@ -339,16 +355,9 @@ module WhatIfPlanCases {
         let first5 = planRowsFrom([7, 3, 4, 8, 2], ["1", "10", "2", "20", "A"], "A")
         let last4 = planRowsFrom([6, 5, 1, 9], ["B", "aa", "b", "c"], "")
         // sorted 1(7),10(3),2(4),20(8),A(2 done),B(6),aa(5),b(1),c(9) from seeds [b,A,10,2,aa,B,1,20,c]
-        expect(plan.settled, planSplit(first5, last4, 9))
-        checkAll("digits before upper case before lower case, on every page shape", [
-                planCalm(plan),
-                planTitlesFour(plan, ["1", "10", "2", "20", "A"], ["B", "aa", "b", "c"], ["1", "10", "2", "20", "A", "B", "aa", "b", "c"]),
-                structuralEquals(planIds(plan.settled, 0), [7, 3, 4, 8, 2]), structuralEquals(planIds(plan.settled, 1), [6, 5, 1, 9]),
-                planShaped(plan.settled, 9, [5, 4, 9, 9], nextFirstOnly),
+        checkSplitPlan(plan, first5, last4, seeds, "digits before upper case before lower case, on every page shape", [
                 planSplitRowsAre(plan.settled, 4, itemView(2, "A", true), 0, itemView(6, "B", false)),
                 planRowIs(plan.settled, 1, 3, itemView(9, "c", false)),
-                structuralEquals(plan.items, seeds),
-                structuralEquals(authzTitlesOf(plan.items), ["b", "A", "10", "2", "aa", "B", "1", "20", "c"]),
                 structuralEquals(retryItemIds(plan.items), [1, 2, 3, 4, 5, 6, 7, 8, 9])
         ])
     }

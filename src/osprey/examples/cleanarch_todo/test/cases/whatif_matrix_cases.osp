@@ -11,7 +11,7 @@ namespace todo;
 /// pair, and a wider store whose ids and titles are out of order.
 fn mxStores() = [
     TodoHarness::empty(),
-    TodoHarness::withItems(TodoHarness::shopping(), [TodoHarness::seedItem(1, 1, "Milk", false)]),
+    TodoHarness::milkStore(false),
     TodoHarness::pair(),
     TodoHarness::seeded(
         TodoHarness::listsIn(1, ["Zoo", "Alpha", "Mid", "Shopping", "Beta"], ["#E05C4D", "#D98B2B", "#4CAF50", "#26A69A", "#5C6BC0"]),
@@ -111,14 +111,15 @@ fn mxTraceless(probe, store, branches, readings) = [
 
 /// The authorization probe of `ask` over `store`, against an independent run
 /// per principal, from every starting principal.
-fn mxAuthzChecks(store, ask) = foldList([TodoHarness::anonymous(), TodoHarness::user(), TodoHarness::admin()], [], fn(all, start) => {
-    let probe = mxAuthzProbe(start, store, ask)
-    listConcat(all, listConcat(mxTraceless(probe, store, 3, 7), [
-        mxAgrees(probe, 0, mxAlone(TodoHarness::anonymous(), store, ask)),
-        mxAgrees(probe, 1, mxAlone(TodoHarness::user(), store, ask)),
-        mxAgrees(probe, 2, mxAlone(TodoHarness::admin(), store, ask))
-    ]))
-})
+fn mxAuthzChecks(store, ask) = {
+    let principals = [TodoHarness::anonymous(), TodoHarness::user(), TodoHarness::admin()]
+    foldList(principals, [], fn(all, start) => {
+        let probe = mxAuthzProbe(start, store, ask)
+        let agreement = mapList([0, 1, 2], fn(at) =>
+            mxAgrees(probe, at, mxAlone(listGet(principals, at) ?: TodoHarness::anonymous(), store, ask)))
+        listConcat(all, listConcat(mxTraceless(probe, store, 3, 7), agreement))
+    })
+}
 
 /// A list title and colour as each candidate fix rewrites them.
 fn mxListFixes(title, colour) = [
@@ -194,12 +195,13 @@ fn mxShaped(listId) = [
 fn mxPlanChecks(store, listId) = mxProbeChecks(store, PagePlan { listId: listId }, mxShaped(listId), TodoProbe::shapes())
 
 /// Every (store, request) pair's checks, folded into one list in that order.
-fn mxOverStores(checks) = foldList(mxStores(), [], fn(all, store) =>
-    foldList(mxRequests(), all, fn(more, ask) => listConcat(more, checks(store, ask))))
+fn mxOverStores(checks) = mxOver(mxRequests(), checks)
 
 /// Every (store, title) pair's checks, folded into one list in that order.
-fn mxOverTitles(checks) = foldList(mxStores(), [], fn(all, store) =>
-    foldList(mxTitles(), all, fn(more, title) => listConcat(more, checks(store, title))))
+fn mxOverTitles(checks) = mxOver(mxTitles(), checks)
+
+fn mxOver(inputs, checks) = foldList(mxStores(), [], fn(all, store) =>
+    foldList(inputs, all, fn(more, input) => listConcat(more, checks(store, input))))
 
 /// Whether no candidate fix rewrites `ask`, so every fix branch answers alike.
 fn mxUnrewritten(ask) = match ask {
