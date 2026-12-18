@@ -32,7 +32,9 @@
 //  [BUILTIN-TERM], fiberDone non-blocking probe, \e ANSI.
 // ============================================================================
 
-namespace terminal;
+namespace api_browser;
+
+import terminal::{Console, Terminal, TerminalUi}
 
 // ---- effects: the complete vocabulary of side effects this program has ------
 effect Http {
