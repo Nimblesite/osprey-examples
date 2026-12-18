@@ -40,7 +40,12 @@ passes() {
 
 ast_map() { check "ast_map" make -C "$here" --no-print-directory _ast-map OSPREY="$osprey"; }
 cleanarch_todo() { for m in gc arc; do check "cleanarch_todo suite [$m]" passes "$examples/cleanarch_todo/test" "$m"; done; }
-cms() { for m in gc arc; do check "cms builds [$m]" builds "$examples/cms" "$m"; done; }
+# The Git CMS API journey under GC and ARC, serving a stand-in for Osprey Native's editor build [CMS-E2E].
+cms_journey() { CMS_EDITOR_DIR="$examples/cms/tests/editor-shell" OSPREY="$osprey" node "$examples/cms/tests/e2e.mjs"; }
+cms() {
+    for m in gc arc; do check "cms builds [$m]" builds "$examples/cms" "$m"; done
+    check "cms API journey [gc, arc]" cms_journey
+}
 graphics() {
     for scene in character kali opal; do check "graphics $scene builds" "$osprey" "$examples/graphics/$scene" --check --warnings-as-errors --quiet; done
 }

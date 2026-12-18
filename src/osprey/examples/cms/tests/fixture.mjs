@@ -12,8 +12,8 @@ export const root = path.resolve(here, "../../../../..");
 export const osprey = process.env.OSPREY ?? path.join(root, "target/release/osprey");
 export const project = path.join(root, "src/osprey/examples/cms");
 export const out = path.join(root, "target/cms");
-/** The Osprey Native editor's web build, made by the browser host's build script. [CMS-EDITOR] */
-export const EDITOR = path.join(out, "editor-web");
+/** The Osprey Native editor's web build, made by the browser host's build script. CMS_EDITOR_DIR names a built one instead (the canary serves editor-shell/). [CMS-EDITOR] */
+export const EDITOR = process.env.CMS_EDITOR_DIR ?? path.join(out, "editor-web");
 export const ROOTS = ["content", "media"];
 export const INIT = "Init site";
 /** The site the browser session edits, and the port its server listens on. */
@@ -51,6 +51,7 @@ export const head = (site) => git(site, "rev-parse", "HEAD");
 /** Build the Osprey Native editor for the browser into EDITOR. */
 export function buildEditor() {
   mkdirSync(out, { recursive: true });
+  if (process.env.CMS_EDITOR_DIR) return;
   execFileSync("node", [path.join(root, "src/toolchain/hosts/web/scripts/build.mjs"), "--app", path.join(project, "editor"), "--title", "Osprey Studio", "--out", EDITOR],
     { env: { ...process.env, OSPREY_BIN: osprey }, stdio: ["ignore", "inherit", "inherit"], timeout: BUILD_MS });
 }
