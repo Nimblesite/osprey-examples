@@ -1,12 +1,13 @@
 // Live loopback HTTP E2E check for statefulhttp/server.osp under GC and ARC [EXAMPLES-SUITE]:
-// starts each compiled server, exercises GET /, GET /stats, POST /tasks across multiple tasks,
-// and asserts the HTTP responses, request counters and persisted /tmp/osprey_tasks.db snapshot.
+// starts each compiled server, drives a table of GET/POST requests and asserts every status,
+// body, counter and persisted /tmp/osprey_tasks.db snapshot.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stop } from "../src/osprey/examples/cms/tests/fixture.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -15,7 +16,14 @@ const serverSource = path.join(root, "src/osprey/examples/statefulhttp/server.os
 const PORT = 8080;
 const DB = "/tmp/osprey_tasks.db";
 const LOG = "/tmp/osprey_server.log";
-const MEMORIES = ["gc", "arc"];
+const EXPECTED_TASKS = "#1 Ship three-phase CI\n#2 Verify ARC memory safety\n";
+const EXCHANGE = [
+  ["GET", "/stats", "", 200, "requests=2 tasks=0\n"],
+  ["POST", "/tasks", "Ship three-phase CI", 201, "created task #1\n"],
+  ["POST", "/tasks", "Verify ARC memory safety", 201, "created task #2\n"],
+  ["GET", "/", "", 200, EXPECTED_TASKS],
+  ["GET", "/stats", "", 200, "requests=6 tasks=2\n"],
+];
 
 function call(method, target, body = "") {
   const payload = Buffer.from(body);
@@ -50,14 +58,6 @@ async function waitListening(server) {
   throw new Error(`statefulhttp server did not listen on 127.0.0.1:${PORT}`);
 }
 
-function stop(server) {
-  return new Promise((resolve) => {
-    if (server.exitCode !== null || server.signalCode !== null) return resolve();
-    server.once("exit", resolve);
-    server.kill();
-  });
-}
-
 function binaryFor(memory) {
   const prebuilt = process.env[`STATEFULHTTP_BIN_${memory.toUpperCase()}`];
   if (prebuilt) {
@@ -75,36 +75,15 @@ function binaryFor(memory) {
 async function runMemory(memory) {
   rmSync(DB, { force: true });
   rmSync(LOG, { force: true });
-  const bin = binaryFor(memory);
-  const server = spawn(bin, [], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  const server = spawn(binaryFor(memory), [], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
   try {
     const initial = await waitListening(server);
-    assert.equal(initial.status, 200, `[${memory}] initial GET /`);
-    assert.equal(initial.body, "", `[${memory}] initial task list empty`);
-
-    const stats1 = await call("GET", "/stats");
-    assert.equal(stats1.status, 200, `[${memory}] GET /stats before posts`);
-    assert.equal(stats1.body, "requests=2 tasks=0\n", `[${memory}] initial stats`);
-
-    const post1 = await call("POST", "/tasks", "Ship three-phase CI");
-    assert.equal(post1.status, 201, `[${memory}] first POST /tasks`);
-    assert.equal(post1.body, "created task #1\n", `[${memory}] first task response`);
-
-    const post2 = await call("POST", "/tasks", "Verify ARC memory safety");
-    assert.equal(post2.status, 201, `[${memory}] second POST /tasks`);
-    assert.equal(post2.body, "created task #2\n", `[${memory}] second task response`);
-
-    const expectedTasks = "#1 Ship three-phase CI\n#2 Verify ARC memory safety\n";
-    const listed = await call("GET", "/");
-    assert.equal(listed.status, 200, `[${memory}] GET / after posts`);
-    assert.equal(listed.body, expectedTasks, `[${memory}] task list matches posted tasks`);
-
-    const stats2 = await call("GET", "/stats");
-    assert.equal(stats2.status, 200, `[${memory}] GET /stats after posts`);
-    assert.equal(stats2.body, "requests=6 tasks=2\n", `[${memory}] final stats`);
-
-    assert.equal(readFileSync(DB, "utf8"), expectedTasks, `[${memory}] persisted snapshot matches`);
-    console.log(`ok statefulhttp [${memory}]: 13 assertions passed`);
+    assert.deepEqual(initial, { status: 200, body: "" }, `[${memory}] initial GET /`);
+    for (const [method, route, payload, status, body] of EXCHANGE) {
+      assert.deepEqual(await call(method, route, payload), { status, body }, `[${memory}] ${method} ${route}`);
+    }
+    assert.equal(readFileSync(DB, "utf8"), EXPECTED_TASKS, `[${memory}] persisted snapshot`);
+    console.log(`ok statefulhttp [${memory}]: ${EXCHANGE.length + 2} checks passed`);
   } finally {
     await stop(server);
     rmSync(DB, { force: true });
@@ -112,4 +91,4 @@ async function runMemory(memory) {
   }
 }
 
-for (const memory of MEMORIES) await runMemory(memory);
+for (const memory of ["gc", "arc"]) await runMemory(memory);

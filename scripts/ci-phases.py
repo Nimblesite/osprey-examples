@@ -83,24 +83,36 @@ def missing(wanted, have):
     return filterList(wanted, lambda n: not listContains(have, n))
 
 
+def when(flag, message):
+    return [message] if flag else []
+
+
 def test_findings(job, phase_one):
     stray = missing(job.needs, phase_one)
     roots = missing(["build", "lint"], job.needs)
-    a = [f"{job.name}: a test job needs only phase 1 jobs, not {join(stray, ', ')}"] if len(stray) > 0 else []
-    b = [f"{job.name}: a test job needs build and lint, missing {join(roots, ', ')}"] if len(roots) > 0 else []
-    c = [f"{job.name}: timeout-minutes {job.timeout} is over the {TEST_BUDGET}-minute test budget; split the job"] if job.timeout < 1 or job.timeout > TEST_BUDGET else []
-    return listConcat(listConcat(a, b), c)
+    return listConcat(
+        listConcat(
+            when(len(stray) > 0, f"{job.name}: a test job needs only phase 1 jobs, not {join(stray, ', ')}"),
+            when(len(roots) > 0, f"{job.name}: a test job needs build and lint, missing {join(roots, ', ')}"),
+        ),
+        when(job.timeout < 1 or job.timeout > TEST_BUDGET, f"{job.name}: timeout-minutes {job.timeout} is over the {TEST_BUDGET}-minute test budget; split the job"),
+    )
 
 
 def coverage_findings(coverage, jobs, tests):
     writers = names(filterList(jobs, lambda j: j.coverage))
     unread = missing(writers, coverage.needs)
     early = missing(coverage.needs, tests)
-    a = [f"coverage: does not need the coverage writers {join(unread, ', ')}"] if len(unread) > 0 else []
-    b = [f"coverage: needs only test jobs, not {join(early, ', ')}"] if len(early) > 0 else []
-    c = [f"coverage: timeout-minutes {coverage.timeout} is over {COVERAGE_BUDGET}"] if coverage.timeout < 1 or coverage.timeout > COVERAGE_BUDGET else []
-    d = ["coverage: no test job uploads a coverage-* artifact"] if len(writers) == 0 else []
-    return listConcat(listConcat(listConcat(a, b), c), d)
+    return listConcat(
+        listConcat(
+            when(len(unread) > 0, f"coverage: does not need the coverage writers {join(unread, ', ')}"),
+            when(len(early) > 0, f"coverage: needs only test jobs, not {join(early, ', ')}"),
+        ),
+        listConcat(
+            when(coverage.timeout < 1 or coverage.timeout > COVERAGE_BUDGET, f"coverage: timeout-minutes {coverage.timeout} is over {COVERAGE_BUDGET}"),
+            when(len(writers) == 0, "coverage: no test job uploads a coverage-* artifact"),
+        ),
+    )
 
 
 def find(jobs, name):

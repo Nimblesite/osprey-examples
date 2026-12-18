@@ -1,8 +1,14 @@
 name: CI
 
 # Osprey Examples builds from this checkout alone with released tools [REPO-SPLIT]: the compiler at scripts/osprey-version
-# and the registry packages scripts/packages/osprey.lock pins. Lint, then every example's checks on Linux and macOS
-# [EXAMPLES-SUITE]. `CI` is the one required check.
+# and the registry packages scripts/packages/osprey.lock pins.
+# Three distinct phases, each once ([CI-PHASES], enforced by scripts/ci-phases.py):
+#   1. Build, analyze and cache: lint, security and OS builds run in parallel with no tests. Build uploads compiled
+#      binaries and pre-built test suites as artifacts.
+#   2. Parallel tests with coverage: three shards per OS execute directly on Phase 1's cached build (no rebuild),
+#      <= 15 min per job, collecting line coverage.
+#   3. Coverage gate: reads uploaded coverage JSON reports only and enforces coverage-thresholds.json.
+# `CI` is the one required check.
 on:
   pull_request:
     branches: [main]
@@ -16,10 +22,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ── Phase 1: build, analyze and cache (no tests) ──────────────────────────────────────────────────────────────
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,36 +41,148 @@ jobs:
             ~/.cache/osprey-examples
             target/packages
           key: osprey-${{ runner.os }}-${{ hashFiles('scripts/osprey-version*', 'scripts/osprey-pkg-version*', 'scripts/packages/osprey.lock') }}
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Cached lint tools and Cargo crates
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target/bin
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/cargo-lint
+          key: lint-${{ runner.os }}-${{ hashFiles('scripts/install-deslop.sh', 'src/osprey/examples/ast_map/rust/Cargo.lock') }}
+          restore-keys: lint-${{ runner.os }}-
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - name: Lint
+      - name: Static analysis, contracts, shell, workflows, clippy and Deslop
         run: make lint
 
-  test:
-    name: "Tests (${{ matrix.os }})"
-    needs: lint
+  security:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Review manifest dependencies for vulnerabilities
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  build:
+    name: "Build (${{ matrix.os }})"
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - *checkout
       - *tools
-      - name: Every example's checks
-        run: make test
+      - name: Compile every example under GC and ARC and pre-build test suites
+        run: make build
+      - name: Cache compiled binaries and test suites for Phase 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-${{ matrix.os }}
+          path: |
+            target/examples/
+            target/test-cache/
+            target/osprey/ast.td
+          retention-days: 1
+          if-no-files-found: error
+
+  # ── Phase 2: parallel tests with coverage on the cached Phase 1 build ─────────────────────────────────────────
+
+  test:
+    name: "Tests: ${{ matrix.shard }} (${{ matrix.os }})"
+    needs: [lint, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        shard: [suites, programs, apps]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *tools
+      - *node
+      - name: Download Phase 1 cached build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-${{ matrix.os }}
+          path: target
+      - name: Restore executable permissions and lay registry packages
+        run: |
+          chmod +x target/examples/* target/test-cache/suite-*.out
+          make setup
+      - name: Run shard on cached Phase 1 build
+        env:
+          SHARD: ${{ matrix.shard }}
+          OSPREY_COVERAGE_DIR: ${{ github.workspace }}/target/coverage
+        run: |
+          osprey=$(scripts/osprey-compiler.sh)
+          case "$SHARD" in
+            suites) examples=(cleanarch_todo talon) ;;
+            programs) examples=(ast_map handlers profiling projects tensor_backends) ;;
+            apps) examples=(cms statefulhttp) ;;
+            *) echo "unknown shard: $SHARD" >&2; exit 2 ;;
+          esac
+          FAIL_FAST=1 scripts/test.sh --run-cached "$osprey" "${examples[@]}"
+      - if: runner.os == 'Linux' && matrix.shard == 'suites'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.shard }}
+          path: target/coverage/
+          retention-days: 1
+          if-no-files-found: error
+
+  # ── Phase 3: coverage gate (reads reports only, runs no tests) ────────────────────────────────────────────────
+
+  coverage:
+    name: Coverage
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *node
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: target/coverage
+          merge-multiple: true
+      - name: Enforce coverage-thresholds.json
+        run: node scripts/coverage.mjs . target/coverage/*.json
+
+  # ── Required status check ─────────────────────────────────────────────────────────────────────────────────────
 
   ci:
     name: CI
     if: always()
-    needs: [lint, test]
+    needs: [lint, security, build, test, coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Require every job
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: for result in $RESULTS; do [ "$result" = success ] || { echo "a job ended $result"; exit 1; }; done
+          EVENT_NAME: ${{ github.event_name }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          SECURITY_RESULT: ${{ needs.security.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          COVERAGE_RESULT: ${{ needs.coverage.result }}
+        run: |
+          for pair in "lint:$LINT_RESULT" "build:$BUILD_RESULT" "test:$TEST_RESULT" "coverage:$COVERAGE_RESULT"; do
+            name=${pair%%:*}
+            result=${pair#*:}
+            [ "$result" = success ] || { echo "$name ended $result"; exit 1; }
+          done
+          if [ "$EVENT_NAME" = pull_request ] && [ "$SECURITY_RESULT" != success ]; then
+            echo "security ended $SECURITY_RESULT"
+            exit 1
+          fi

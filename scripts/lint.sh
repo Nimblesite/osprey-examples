@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# [CI-LINT] Every check but the tests; any finding fails. Tools run at pinned versions through uvx, so a laptop and CI
-# agree. Every example builds and runs in scripts/test.sh.
+# [CI-LINT] Every static check in Phase 1; any finding fails. Tools run at pinned versions through uvx so a laptop
+# and CI agree. Every example builds and runs in scripts/test.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tool() { uvx --quiet --from "$1" "${@:2}"; }
 tracked() { git ls-files -co --exclude-standard -- "$@"; }
+osprey=${OSPREY:-$(scripts/osprey-compiler.sh)}
 # Arrays by a loop, not mapfile: macOS ships bash 3.2.
 shell=()
 while IFS= read -r file; do shell+=("$file"); done < <(tracked '*.sh')
@@ -31,6 +32,14 @@ for skill in .agents/skills/*/; do
 done
 [ -L .claude/rules ] || { echo ".claude/rules must link to ../.agents/rules"; exit 1; }
 
+echo "==> Configuration JSON files are valid"
+node -e '
+const fs = require("fs");
+for (const file of [".vscode/settings.json", ".github/repository-settings.json", "coverage-thresholds.json", ".devcontainer/devcontainer.json"]) {
+  JSON.parse(fs.readFileSync(file, "utf8"));
+}
+'
+
 echo "==> Every example has a check and a README [EXAMPLES-SUITE]"
 for dir in src/osprey/examples/*/; do
   name=$(basename "$dir")
@@ -39,11 +48,19 @@ for dir in src/osprey/examples/*/; do
 done
 node scripts/check-links.mjs
 
+echo "==> Three-phase CI shape and gate contracts [CI-PHASES] [EXAMPLES-COVERAGE]"
+OSPREY="$osprey" node --test scripts/test-gates.mjs
+
 echo "==> Shell and workflows"
 tool shellcheck-py==0.12.0.1 shellcheck "${shell[@]}"
 tool actionlint-py==1.7.12.24 actionlint
 unpinned=$(grep -rnE 'uses: [^./]' .github | grep -vE '@[0-9a-f]{40} # ' || true)
 [ -z "$unpinned" ] || { echo "pin each action to a commit SHA with its version in a comment:"; echo "$unpinned"; exit 1; }
+
+echo "==> Rust AST generator clippy"
+if command -v cargo >/dev/null 2>&1; then
+  CARGO_TARGET_DIR="$PWD/target/cargo-lint" cargo clippy --locked --manifest-path src/osprey/examples/ast_map/rust/Cargo.toml --all-targets -- -D warnings
+fi
 
 echo "==> Duplication (.deslop.toml)"
 [ "$(target/bin/deslop --version 2>/dev/null)" = "deslop $(sed -n 's/^version=//p' scripts/install-deslop.sh)" ] || scripts/install-deslop.sh target/bin

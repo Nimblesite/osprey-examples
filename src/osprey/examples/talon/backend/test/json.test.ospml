@@ -35,10 +35,12 @@ module JsonCases
         check "empty array" "[]" (Json::arr "")
         check "nested array of objects" "[{${q}k${q}:1}]" (Json::arr (Json::obj (Json::numField "k" 1)))
         rows = "[{${q}k${q}:${q}ok${q}}]"
-        check "validArray accepts bounded array" true (Json::validArray rows 2 hasKey)
-        check "validArray rejects non-array" false (Json::validArray "{}" 2 hasKey)
-        check "validArray rejects invalid json" false (Json::validArray "[" 2 hasKey)
-        check "validArray rejects oversize array" false (Json::validArray rows 0 hasKey)
+        forEachList [
+            { label = "validArray accepts bounded array", expected = true, source = rows, limit = 2 },
+            { label = "validArray rejects non-array", expected = false, source = "{}", limit = 2 },
+            { label = "validArray rejects invalid json", expected = false, source = "[", limit = 2 },
+            { label = "validArray rejects oversize array", expected = false, source = rows, limit = 0 }
+        ] (\row => check row.label row.expected (Json::validArray row.source row.limit hasKey))
         check "getOr reads present field" "ok" (Json::getOr "{${q}k${q}:${q}ok${q}}" "k" "fallback")
         check "getOr returns fallback when absent" "fallback" (Json::getOr "{}" "k" "fallback")
 

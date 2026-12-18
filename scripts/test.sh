@@ -71,9 +71,9 @@ golden_program() {
 # Pre-build an `osprey test` suite into target/test-cache with coverage instrumentation (Phase 1).
 prebuild_suite() {
     local dir=$1 mem=$2
-    mkdir -p "$test_cache"
-    (cd "$dir" && OSPREY_TEST_CACHE_DIR="$test_cache" "$osprey" test . --memory="$mem" --filter build-only --coverage-json "$test_cache/build-only.json" >/dev/null)
-    printf '%s' "$PATH" > "$test_cache/path"
+    mkdir -p "$test_cache" || return 1
+    (cd "$dir" && OSPREY_TEST_CACHE_DIR="$test_cache" "$osprey" test . --memory="$mem" --filter build-only --coverage-json "$test_cache/build-only.json" >/dev/null) || return 1
+    printf '%s' "$PATH" > "$test_cache/path" || return 1
 }
 
 # Run an `osprey test` suite, verifying zero recompilation in --run-cached mode and writing coverage JSON.
@@ -81,14 +81,14 @@ run_suite() {
     local dir=$1 mem=$2 cov_name=$3 report before=0 after=0
     local extra=()
     if [ -n "$coverage_dir" ]; then
-        mkdir -p "$coverage_dir"
+        mkdir -p "$coverage_dir" || return 1
         extra+=(--coverage-json "$coverage_dir/${cov_name}-${mem}.json")
     fi
     if [ "$mode" = run ]; then
         [ -d "$test_cache" ] || { echo "missing cached test directory: $test_cache"; return 1; }
         if [ -f "$test_cache/path" ]; then
             local saved_path
-            saved_path=$(cat "$test_cache/path")
+            saved_path=$(cat "$test_cache/path") || return 1
             export PATH="$saved_path"
         fi
         before=$(find "$test_cache" -name 'suite-*.out' | wc -l | tr -d ' ')
@@ -103,25 +103,25 @@ run_suite() {
 }
 
 fetch_ast_td() {
-    mkdir -p "$here/target/osprey" "$here/target/ast-map/probes"
+    mkdir -p "$here/target/osprey" "$here/target/ast-map/probes" || return 1
     if [ -n "${OSPREY_AST:-}" ]; then
-        cp "$OSPREY_AST" "$here/target/osprey/ast.td"
+        cp "$OSPREY_AST" "$here/target/osprey/ast.td" || return 1
     elif [ ! -s "$here/target/osprey/ast.td" ]; then
         local tag
-        tag=$(tr -d '[:space:]' < "$here/scripts/osprey-version")
-        curl -fsSL -o "$here/target/osprey/ast.td" "https://raw.githubusercontent.com/Nimblesite/osprey/$tag/src/toolchain/schemas/ast.td"
+        tag=$(tr -d '[:space:]' < "$here/scripts/osprey-version") || return 1
+        curl -fsSL -o "$here/target/osprey/ast.td" "https://raw.githubusercontent.com/Nimblesite/osprey/$tag/src/toolchain/schemas/ast.td" || return 1
     fi
 }
 
 run_ast_map_bin() {
     local bin=$1 log last
     [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
-    mkdir -p "$here/target/ast-map/probes"
-    [ -s "$here/target/osprey/ast.td" ] || fetch_ast_td
+    mkdir -p "$here/target/ast-map/probes" || return 1
+    [ -s "$here/target/osprey/ast.td" ] || fetch_ast_td || return 1
     log=$(cd "$here" && OSPREY_BIN="$osprey" "$bin") || { printf '%s\n' "$log"; return 1; }
     last=$(printf '%s\n' "$log" | tail -n 1)
-    printf '%s\n' "$last" | grep -qE ' 0 problems$' || { printf '%s\n' "$log"; return 1; }
-    cp "$examples/ast_map/map/index.html" "$examples/ast_map/map/map.css" "$examples/ast_map/map"/*.js "$here/target/ast-map/"
+    grep -qE ' 0 problems$' <<<"$last" || { printf '%s\n' "$log"; return 1; }
+    cp "$examples/ast_map/map/index.html" "$examples/ast_map/map/map.css" "$examples/ast_map/map"/*.js "$here/target/ast-map/" || return 1
 }
 
 ast_map() {
@@ -203,7 +203,10 @@ check_words_arc_leaks() {
     local bin=$1 log
     [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
     log=$(OSPREY_ARC_DEBUG=1 "$bin" 2>&1) || { printf '%s\n' "$log"; return 1; }
-    grep -qF "characters: 488894" <<<"$log" && grep -qF "0 live objects" <<<"$log" || { printf '%s\n' "$log"; return 1; }
+    if ! { grep -qF "characters: 488894" <<<"$log" && grep -qF "0 live objects" <<<"$log"; }; then
+        printf '%s\n' "$log"
+        return 1
+    fi
 }
 
 profiling() {
@@ -270,7 +273,10 @@ run_tensor_generate() {
     local bin=$1 got
     [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
     got=$("$bin") || return 1
-    grep -qF "total 20.0" <<<"$got" && grep -qF "find 2" <<<"$got" && grep -qF "size 4 at 4.0" <<<"$got" && grep -qF "product 28.0 88.0" <<<"$got" || { printf '%s\n' "$got"; return 1; }
+    if ! { grep -qF "total 20.0" <<<"$got" && grep -qF "find 2" <<<"$got" && grep -qF "size 4 at 4.0" <<<"$got" && grep -qF "product 28.0 88.0" <<<"$got"; }; then
+        printf '%s\n' "$got"
+        return 1
+    fi
     if [ "$(uname -s)" = Darwin ]; then
         [ "$(grep -cF "product 28.0 88.0" <<<"$got")" -eq 2 ] || { printf '%s\n' "$got"; return 1; }
     fi

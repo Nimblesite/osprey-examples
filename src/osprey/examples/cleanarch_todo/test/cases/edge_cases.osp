@@ -109,13 +109,13 @@ module EdgeCases {
             contains(paged.partialBody, "\"hasPreviousPage\":false"),
             contains(paged.partialBody, "\"hasNextPage\":false")
         ])
-        checkAll("invalid routes, methods and ids return 400, 404 or 405", [
-            adminRoute("GET", "/api/Nope", "").status == 404,
-            adminRoute("PATCH", "/api/TodoLists/UpdateDetail/1", "{}").status == 404,
-            adminRoute("POST", "/api/TodoItems/purge", "").status == 404,
-            adminRoute("GET", "/api/TodoLists/1/extra", "").status == 404,
-            adminRoute("PATCH", listsRoute, "").status == 405,
-            adminRoute("DELETE", "/api/TodoLists/notanumber", "").status == 400
-        ])
+        forEachList([
+            { label: "unknown route 404", method: "GET", path: "/api/Nope", body: "", code: 404 },
+            { label: "list detail route 404", method: "PATCH", path: "/api/TodoLists/UpdateDetail/1", body: "{}", code: 404 },
+            { label: "item purge route 404", method: "POST", path: "/api/TodoItems/purge", body: "", code: 404 },
+            { label: "extra segment 404", method: "GET", path: "/api/TodoLists/1/extra", body: "", code: 404 },
+            { label: "unsupported verb 405", method: "PATCH", path: listsRoute, body: "", code: 405 },
+            { label: "non-numeric id 400", method: "DELETE", path: "/api/TodoLists/notanumber", body: "", code: 400 }
+        ], fn(row) => statusIs(row.label, adminRoute(row.method, row.path, row.body), row.code))
     }
 }
