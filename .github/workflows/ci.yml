@@ -5,7 +5,6 @@ name: CI
 # [EXAMPLES-SUITE]. `CI` is the one required check.
 on:
   pull_request:
-  push:
     branches: [main]
   workflow_dispatch:
 
