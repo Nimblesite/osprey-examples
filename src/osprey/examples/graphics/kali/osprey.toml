@@ -3,3 +3,6 @@ name = "kali"
 source_roots = ["../base", "."]
 default_namespace = "graphics"
 entry = "scene.osp"
+
+[lints]
+redundant-annotation = "deny"

@@ -5,3 +5,6 @@ typescript_sources = ["src/main.ts", "src/pricing.ts"]
 python_sources = ["src/tax.py"]
 default_namespace = "shop"
 entry = "src/main.ts"
+
+[lints]
+redundant-annotation = "deny"

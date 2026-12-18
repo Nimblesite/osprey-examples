@@ -7,3 +7,6 @@ entry = "src/main.ts"
 
 [modules]
 allow_wildcard_imports = true
+
+[lints]
+redundant-annotation = "deny"

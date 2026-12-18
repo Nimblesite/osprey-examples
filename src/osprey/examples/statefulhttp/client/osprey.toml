@@ -2,3 +2,6 @@
 name = "task-board"
 source_roots = [".", "../../tui/shared"]
 entry = "tui.osp"
+
+[lints]
+redundant-annotation = "deny"

@@ -4,3 +4,6 @@ source_roots = [".."]
 python_sources = ["../backends.py", "../cpu.py", "../gpu.py", "../model.py"]
 default_namespace = "generate"
 entry = "generate.py"
+
+[lints]
+redundant-annotation = "deny"
