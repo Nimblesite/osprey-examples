@@ -1,7 +1,7 @@
 # Deslop duplication gate (https://deslop.live/docs/for-ai/): `make lint` fails above this ceiling, which only goes down.
 # 2026-12-18: deslop 0.41.0 measured 7.9% (1,032 of 13,110 lines), mostly cleanarch_todo's what-if suites.
 [threshold]
-max_duplication_percent = 8.0
+max_duplication_percent = 3
 
 # Registry copies are not ours; the foreign AST models are generated from their compilers.
 [defaults]
