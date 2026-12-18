@@ -1,21 +1,25 @@
-// Phase 3 coverage gate [EXAMPLES-COVERAGE]: merges every `osprey test --coverage-json` report,
-// keeps only files under src/osprey/examples/ (excluding laid registry packages), and enforces
-// each project's minimum line coverage in coverage-thresholds.json. Reads reports only.
-// Usage: node scripts/coverage.mjs [--thresholds <path>] <checkout> <report.json...>
-import { readFileSync } from "node:fs";
+// Phase 3 coverage gate [EXAMPLES-COVERAGE] [COVERAGE-RATCHET]: merges every `osprey test --coverage-json`
+// report, keeps only files under src/osprey/examples/ (excluding laid registry packages), enforces each
+// project's minimum line coverage in coverage-thresholds.json, and with --baseline verifies no threshold
+// dropped or project was removed relative to main. Reads reports only.
+// Usage: node scripts/coverage.mjs [--thresholds <path>] [--baseline <path>] <checkout> <report.json...>
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
 let thresholdsPath = join(repoRoot, "coverage-thresholds.json");
-if (argv[0] === "--thresholds") {
-  thresholdsPath = argv[1];
-  argv.splice(0, 2);
+let baselinePath = null;
+while (argv[0] === "--thresholds" || argv[0] === "--baseline") {
+  const flag = argv.shift();
+  const value = argv.shift();
+  if (flag === "--thresholds") thresholdsPath = value;
+  else baselinePath = value;
 }
 const [checkout, ...reports] = argv;
 if (!checkout || reports.length === 0) {
-  console.error("usage: node scripts/coverage.mjs [--thresholds <path>] <checkout> <report.json...>");
+  console.error("usage: node scripts/coverage.mjs [--thresholds <path>] [--baseline <path>] <checkout> <report.json...>");
   process.exit(2);
 }
 
@@ -30,6 +34,21 @@ if (!(floor >= 80 && floor <= 100)) {
 for (const [project, threshold] of Object.entries(projects)) {
   if (!(threshold >= floor && threshold <= 100)) {
     failures.push(`${project}: threshold ${threshold}% is below default_threshold ${floor}%`);
+  }
+}
+
+if (baselinePath && existsSync(baselinePath)) {
+  const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
+  const baseFloor = Number(baseline.default_threshold ?? 0);
+  if (floor < baseFloor) {
+    failures.push(`default_threshold ${floor}% is below baseline ${baseFloor}% (thresholds only ratchet up)`);
+  }
+  for (const [project, baseThreshold] of Object.entries(baseline.projects ?? {})) {
+    if (!(project in projects)) {
+      failures.push(`${project}: threshold ${baseThreshold}% was removed (thresholds only ratchet up)`);
+    } else if (Number(projects[project]) < Number(baseThreshold)) {
+      failures.push(`${project}: threshold ${projects[project]}% is below baseline ${baseThreshold}% (thresholds only ratchet up)`);
+    }
   }
 }
 

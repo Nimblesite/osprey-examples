@@ -14,15 +14,15 @@ The AST map ([AST-COMPARE-MAP], its [README](../../src/osprey/examples/ast_map/R
 
 `.github/workflows/ci.yml` keeps three non-overlapping phases, enforced by `scripts/ci-phases.py`:
 
-1. **Build, analyze and cache:** `lint`, `security` and `build` (Linux and macOS) run in parallel with no tests. `build` compiles every native binary, pre-builds test suites with coverage instrumentation, and uploads them as run artifacts.
-2. **Parallel tests with coverage:** `test` fans out across Linux and macOS shards (`suites`, `programs`, `apps`), downloading Phase 1's build artifacts without recompiling. Each job stays within a 15-minute timeout so the full pipeline finishes well within 5–20 minutes.
-3. **Coverage gate:** `coverage` reads only the uploaded coverage JSON reports and enforces `coverage-thresholds.json` via `scripts/coverage.mjs`.
+1. **Build, analyze and cache:** `lint`, `security` and `build` (Linux and macOS) run in parallel with no tests and timeouts ≤ 15 minutes. `build` caches tools per OS, compiles every native binary, pre-builds test suites with coverage instrumentation, and uploads them as run artifacts.
+2. **Parallel tests with coverage:** `test` fans out across Linux and macOS shards (`suites`, `programs`, `apps`), restores Phase 1's tool cache read-only (`actions/cache/restore`), and executes directly on Phase 1's cached build artifacts without recompiling. Each job stays within a 15-minute timeout so the full pipeline finishes within 5–20 minutes.
+3. **Coverage gate:** `coverage` reads only the uploaded coverage JSON reports and enforces `coverage-thresholds.json` with `--baseline` against `origin/main` via `scripts/coverage.mjs` (`[COVERAGE-RATCHET]`).
 
-Then `CI` requires every job.
+Then `CI` requires every job and summarizes run duration against the 20-minute budget.
 
-## Coverage gate — [EXAMPLES-COVERAGE]
+## Coverage gate — [EXAMPLES-COVERAGE] [COVERAGE-RATCHET]
 
-`coverage-thresholds.json` is the single source of truth for minimum line coverage of every tested example project (`cleanarch_todo` and `talon/backend`). Thresholds only ratchet up. `scripts/coverage.mjs` merges all `osprey test --coverage-json` reports and fails on any project below its threshold or any missing report.
+`coverage-thresholds.json` is the single source of truth for minimum line coverage of every tested example project (`cleanarch_todo` and `talon/backend`). Thresholds only ratchet up: `scripts/coverage.mjs --baseline` fails any PR that lowers a threshold or drops a project relative to `origin/main`, and fails on any project below its threshold or missing report.
 
 ## Released tools only — [REPO-SPLIT]
 
