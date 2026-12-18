@@ -5,7 +5,8 @@ Reads Osprey's AST (target/osprey/ast.td) and the four generated models in model
 declaration and every variant of a split union under the concept that claims it in concepts.txt,
 and runs each probe through the Osprey compiler to prove what the concept's Osprey line says.
 Writes target/ast-map/data.js for the viewer and the tables in the ast_map README.
-Any node no concept claims, node two concepts claim, line that matches no node or probe the
+Any node no concept claims, node two concepts claim, line that matches no node (but a `!` line, whose
+node Osprey may already have deleted) or probe the
 compiler answers differently is a problem, and the last line counts them.
 Run: make ast-map
 """
@@ -285,7 +286,7 @@ def idle(r, nodes):
 def filing_problems(rules, nodes):
     lost = mapList(filterList(nodes, lambda n: n.topic == ""), lambda n: f"{n.lang}: no concept claims {n.unit.key}")
     twice = mapList(filterList(nodes, lambda n: n.twice), lambda n: f"{n.lang}: more than one concept claims {n.unit.key}")
-    dead = mapList(filterList(rules, lambda r: idle(r, nodes)), lambda r: f"{r.tongue}: `{r.pattern}` under concept {r.home} matches no node")
+    dead = mapList(filterList(rules, lambda r: r.mark != "!" and idle(r, nodes)), lambda r: f"{r.tongue}: `{r.pattern}` under concept {r.home} matches no node")
     return listConcat(listConcat(lost, twice), dead)
 
 

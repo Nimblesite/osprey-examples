@@ -34,8 +34,9 @@ by hand. [ast-map.py](map/ast-map.py), an Osprey program, checks it:
   Python or TypeScript source run through `osprey --ast-json`. The tree must contain the named
   node, and a probe marked rejected must be rejected. The map shows each probe with the
   compiler's own answer.
-- **Dead nodes are marked.** `Expr.Pipe` is declared in Osprey's AST, but `a |> f` compiles to
-  `Expr.Call` in the default and ML flavors, and no parser builds a `Pipe`.
+- **Dead nodes are marked.** `Expr.Pipe` is declared in Osprey 0.44.1's AST, but `a |> f` compiles to
+  `Expr.Call` in the default and ML flavors, and no parser builds a `Pipe`; osprey's `main` has
+  deleted it. A `!` line may name a node that no longer exists, so the map reads both.
 
 Which C#, Rust, Python or TypeScript node belongs to which concept is a judgement by name and
 shape; only its Osprey side is proven.
