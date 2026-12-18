@@ -23,7 +23,7 @@ MARKS = ["=", "~", "!"]
 NEWLINE = "\n"
 
 
-class Unit:
+class Decl:
     name: str
     key: str
     form: str
@@ -37,9 +37,9 @@ class Unit:
 
 
 class Scan:
-    done: list[Unit]
-    decl: Unit
-    part: Unit
+    done: list[Decl]
+    decl: Decl
+    part: Decl
     depth: int
     split: bool
     line: int
@@ -77,7 +77,7 @@ class Best:
 
 class Node:
     lang: str
-    unit: Unit
+    unit: Decl
     topic: str
     twice: bool
 
@@ -161,7 +161,7 @@ def read(spec, line):
 
 
 def blank(name, key, kind, at):
-    return Unit(name=name, key=key, form=kind, at=at, loc=0, fields=0, option=0, lists=0, variants=0, refs=[])
+    return Decl(name=name, key=key, form=kind, at=at, loc=0, fields=0, option=0, lists=0, variants=0, refs=[])
 
 
 def count(body, mark):
@@ -176,7 +176,7 @@ def type_words(t):
 
 def grown(unit, t, variants):
     refs = foldList(type_words(t), unit.refs, lambda acc, w: acc if listContains(acc, w) else listAppend(acc, w))
-    return Unit(name=unit.name, key=unit.key, form=unit.form, at=unit.at, loc=unit.loc + 1, fields=unit.fields + count(t, ": "), option=unit.option + count(t, ": Option<"), lists=unit.lists + count(t, ": List<"), variants=unit.variants + variants, refs=refs)
+    return Decl(name=unit.name, key=unit.key, form=unit.form, at=unit.at, loc=unit.loc + 1, fields=unit.fields + count(t, ": "), option=unit.option + count(t, ": Option<"), lists=unit.lists + count(t, ": List<"), variants=unit.variants + variants, refs=refs)
 
 
 def keyed(name, strip):
