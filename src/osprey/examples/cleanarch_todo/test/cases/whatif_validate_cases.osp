@@ -178,11 +178,10 @@ module WhatIfValidateCases {
     /// NotFound; a branch whose candidate fails validation answers its collected
     /// problems instead, with the colour fault collected beside the title fault.
     export fn missingListEveryBranchCase() = {
+        forEachList([99, 0], fn(id) =>
+            fixChecked("a valid candidate for missing list ${toString(id)} is NotFound in all four branches",
+                editList(id, "Travel", "#5C6BC0"), fixAll(missingRow("TodoList", id))))
         checkStandardFixes([
-            fixSample("a valid candidate for a missing list is NotFound in all four branches",
-            editList(99, "Travel", "#5C6BC0"), fixAll(missingRow("TodoList", 99))),
-            fixSample("id 0 has no row either, so every branch misses",
-            editList(0, "Travel", "#5C6BC0"), fixAll(missingRow("TodoList", 0))),
             fixSample("only the cut fix validates, so only it reaches the missing id",
             editList(99, retryWide(250), ""), fixOnlyCut(missingRow("TodoList", 99))),
             fixSample("empty and colour collect together until recolour; uniqueness skips the blank title",
@@ -354,11 +353,11 @@ module WhatIfValidateCases {
     export fn abandonedBranchEventsCase() = {
         checkStandardFixes([
             fixSample("all four branches complete item 1 and none publishes",
-            editItem(1, "Milk", true), fixAll(updatedOk())),
+                editItem(1, "Milk", true), fixAll(updatedOk())),
             fixSample("the cut branch completes and rolls back; the others never reach the item",
             editItem(1, retryWide(201), true), fixOnlyCut(updatedOk())),
             fixSample("item 2's completion is rewound in every branch too",
-            editItem(2, "Bread", true), fixAll(updatedOk())),
+                editItem(2, "Bread", true), fixAll(updatedOk())),
             fixSample("done false raises nothing and keeps every row byte-for-byte",
             editItem(3, "Tax", false), fixAll(updatedOk()))
         ])

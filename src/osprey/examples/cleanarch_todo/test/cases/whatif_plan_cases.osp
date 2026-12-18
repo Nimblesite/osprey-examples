@@ -122,6 +122,11 @@ fn planOrder(plan, titlePages, idBranches) = listConcat(
 
 fn planIdBranch(branch, ids) = { branch: branch, ids: ids }
 
+fn expectedRow(branch, position, row) = { branch: branch, position: position, row: row }
+
+fn checkPlanRows(plan, rows) = mapList(rows, fn(expected) =>
+    planRowIs(plan.settled, expected.branch, expected.position, expected.row))
+
 fn checkWholePlan(plan, rows, label, titles, idBranches, checks) = {
     let count = length(rows)
     let order = planOrder(plan, [titles, [], titles, titles], idBranches)
@@ -244,13 +249,15 @@ module WhatIfPlanCases {
         let plan = planOneList("Solo", "#D98B2B", seeds)
         let done = [itemView(1, "Q", true)]
         // totalCount 1: page 2 is empty; hasNext 5 < 1, 10 < 1 and 50 < 1 are all false
-        checkWholePlan(plan, done, "the single done row repeats on pages 1 of 5/10/50 and never on page 2", ["Q"], mapList([0, 2, 3], fn(at) => planIdBranch(at, [1])), [
-                planRowIs(plan.settled, 0, 0, itemView(1, "Q", true)),
-                planRowIs(plan.settled, 3, 0, itemView(1, "Q", true)),
-                planKeptOneList(plan, "Solo", "#D98B2B", seeds),
-                structuralEquals(authzTitlesOf(plan.items), ["Q"]),
-                structuralEquals(planStoredDones(plan.items), [true])
-        ])
+        let anchors = mapList([0, 3], fn(branch) => expectedRow(branch, 0, itemView(1, "Q", true)))
+        let idBranches = mapList([0, 2, 3], fn(at) => planIdBranch(at, [1]))
+        let storeChecks = [
+            planKeptOneList(plan, "Solo", "#D98B2B", seeds),
+            structuralEquals(authzTitlesOf(plan.items), ["Q"]),
+            structuralEquals(planStoredDones(plan.items), [true])
+        ]
+        checkWholePlan(plan, done, "the single done row repeats on pages 1 of 5/10/50 and never on page 2",
+            ["Q"], idBranches, listConcat(checkPlanRows(plan, anchors), storeChecks))
     }
 
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT] four titles in numeric-lex order ("1" is a
@@ -264,13 +271,15 @@ module WhatIfPlanCases {
         let titles = ["1", "10", "2", "20"]
         let rows = planRowsFrom(ids, titles, "2")
         // sorted 1(id3), 10(id1), 2(id2, done), 20(id4); N=4: (2,5) empty, all hasNext false
-        checkWholePlan(plan, rows, "title order 1,10,2,20 on pages 1 of 5/10/50; page 2 of 5 plans nothing", titles, mapList([0, 2], fn(at) => planIdBranch(at, ids)), [
-                planRowIs(plan.settled, 0, 2, itemView(2, "2", true)),
-                planRowIs(plan.settled, 3, 0, itemView(3, "1", false)),
-                planStored(plan, seeds, ["10", "2", "1", "20"]),
-                structuralEquals(retryItemIds(plan.items), [1, 2, 3, 4]),
-                structuralEquals(planStoredDones(plan.items), [false, true, false, false])
-        ])
+        let anchors = [expectedRow(0, 2, itemView(2, "2", true)), expectedRow(3, 0, itemView(3, "1", false))]
+        let idBranches = mapList([0, 2], fn(at) => planIdBranch(at, ids))
+        let storeChecks = [
+            planStored(plan, seeds, ["10", "2", "1", "20"]),
+            structuralEquals(retryItemIds(plan.items), [1, 2, 3, 4]),
+            structuralEquals(planStoredDones(plan.items), [false, true, false, false])
+        ]
+        checkWholePlan(plan, rows, "title order 1,10,2,20 on pages 1 of 5/10/50; page 2 of 5 plans nothing",
+            titles, idBranches, listConcat(checkPlanRows(plan, anchors), storeChecks))
     }
 
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT] exactly five rows, the (1,5) boundary: page
@@ -341,13 +350,16 @@ module WhatIfPlanCases {
         let order = planOrder(plan, [early, later, tenTitles, listAppend(tenTitles, "z9")],
             [planIdBranch(0, earlyIds), planIdBranch(1, laterIds)])
         // sorted z0(10),z1(1),z2(6),z3(3),z4(8),z5(5),z5x(11 done),z6(9),z7(4),z8(7),z9(2)
-        checkPlan(plan, planReplies([z04, z58, listConcat(z04, z58), all11], 11, [true, true, true, false]),
-            "5 + 5 + 10 + 11 rows; z5x sorts between z5 and z6 by characters alone", 11, [5, 5, 10, 11], [true, true, true, false], listConcat(order, [
-                planRowIs(plan.settled, 1, 1, itemView(11, "z5x", true)),
-                planRowIs(plan.settled, 3, 10, itemView(2, "z9", false)),
-                planRowIs(plan.settled, 0, 0, itemView(10, "z0", false)),
-                planStored(plan, seeds, ["z1", "z9", "z3", "z7", "z5", "z2", "z8", "z4", "z6", "z0", "z5x"])
-        ]))
+        let anchors = [
+            expectedRow(1, 1, itemView(11, "z5x", true)),
+            expectedRow(3, 10, itemView(2, "z9", false)),
+            expectedRow(0, 0, itemView(10, "z0", false))
+        ]
+        let wroteNothing = planStored(plan, seeds, ["z1", "z9", "z3", "z7", "z5", "z2", "z8", "z4", "z6", "z0", "z5x"])
+        let pages = planReplies([z04, z58, listConcat(z04, z58), all11], 11, [true, true, true, false])
+        let checks = listConcat(order, listAppend(checkPlanRows(plan, anchors), wroteNothing))
+        checkPlan(plan, pages, "5 + 5 + 10 + 11 rows; z5x sorts between z5 and z6 by characters alone",
+            11, [5, 5, 10, 11], [true, true, true, false], checks)
     }
 
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT] sort stress: digits, upper case and lower

@@ -24,13 +24,21 @@ depositPath = "/api/deposit"
 // One JSON POST: its status code, or -1 when the request itself failed.
 post client path body = httpPost client path body "" ?: -1
 
+openAccount client name = post client accountsPath (Json::obj (Json::strField "name" name))
+
+deposit client account cents note = post client depositPath (Json::obj (Json::members [
+    Json::numField "account" account,
+    Json::numField "cents" cents,
+    Json::strField "note" note
+]))
+
 drive client =
-    amelia = post client accountsPath "{\"name\":\"Amelia Chen\"}"
-    marcus = post client accountsPath "{\"name\":\"Marcus Webb\"}"
-    priya = post client accountsPath "{\"name\":\"Priya Sharma\"}"
-    salary = post client depositPath "{\"account\":1,\"cents\":425000,\"note\":\"March salary — Nimble Robotics\"}"
-    invoice = post client depositPath "{\"account\":2,\"cents\":198025,\"note\":\"freelance invoice #4021\"}"
-    grant = post client depositPath "{\"account\":3,\"cents\":360000,\"note\":\"research grant Q1\"}"
+    amelia = openAccount client "Amelia Chen"
+    marcus = openAccount client "Marcus Webb"
+    priya = openAccount client "Priya Sharma"
+    salary = deposit client 1 425000 "March salary — Nimble Robotics"
+    invoice = deposit client 2 198025 "freelance invoice #4021"
+    grant = deposit client 3 360000 "research grant Q1"
     rent = post client "/api/withdraw" "{\"account\":1,\"cents\":185000,\"note\":\"rent — 12 Fern St\"}"
     dinner = post client "/api/transfer" "{\"from\":2,\"to\":1,\"cents\":6240,\"note\":\"dinner split\"}"
     synth = post client "/api/withdraw" "{\"account\":2,\"cents\":999900,\"note\":\"vintage synthesizer\"}"

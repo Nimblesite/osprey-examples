@@ -48,9 +48,6 @@ effect Diag {
 
 fn rule() = TerminalUi::dim("  ------------------------------------------")
 
-// UI counters explicitly keep their previous value on arithmetic overflow.
-fn inc(x) = satAdd(x, 1)
-fn dec(x) = satSub(x, 1)
 
 // ---- list helpers (the cached text is split into rows for rendering) --------
 fn rows(text) = match split(text, "\n") {
@@ -62,19 +59,19 @@ fn rows(text) = match split(text, "\n") {
 // empty; the visible row count drops it.
 fn rowCount(text) = match length(text) {
     0 => 0
-    _ => dec(listLength(rows(text)))
+    _ => satSub(listLength(rows(text)), 1)
 }
 
 // Highlight the selected row by inverting its "#N " prefix (the server numbers
 // tasks from 1). Pure string rewriting — no list indexing.
-fn highlight(text, sel) = match replace(text, "#${toString(inc(sel))} ", TerminalUi::invert(" #${toString(inc(sel))} ")) {
+fn highlight(text, sel) = match replace(text, "#${toString(satAdd(sel, 1))} ", TerminalUi::invert(" #${toString(satAdd(sel, 1))} ")) {
     Success { value } => value
     Error { message: _ } => text
 }
 
 fn cursorLine(text, sel) = match rowCount(text) {
     0 => TerminalUi::dim("  (no tasks yet — press 'a' to add one)")
-    _ => TerminalUi::dim("  cursor on task ") + TerminalUi::cyan("#${toString(inc(sel))}") + TerminalUi::dim(" of ${toString(rowCount(text))}")
+    _ => TerminalUi::dim("  cursor on task ") + TerminalUi::cyan("#${toString(satAdd(sel, 1))}") + TerminalUi::dim(" of ${toString(rowCount(text))}")
 }
 
 // ---- the screen: a pure string built from the current model -----------------
@@ -89,7 +86,7 @@ fn screen(text, sel, msg) =
     TerminalUi::yellow(msg)
 
 // ---- selection movement (pure) ----------------------------------------------
-fn clamp(x, hi) = max(0, min(x, max(0, dec(hi))))
+fn clamp(x, hi) = max(0, min(x, max(0, satSub(hi, 1))))
 
 // ---- the render / input loop (recursion stands in for a while-loop) ---------
 fn draw() ![Console, Model] =
@@ -118,7 +115,7 @@ fn loop() ![Console, Terminal, Net, Model, div] = {
 fn dispatch(key) ![Console, Terminal, Net, Model, div] = match key {
     "q" | "Esc"   => TerminalUi::finish("  goodbye!")
     "j" | "Down"  => step(1)
-    "k" | "Up"    => step(dec(0))
+    "k" | "Up"    => step(satSub(0, 1))
     "r"     => continueAfter(refresh())
     "a"     => continueAfter(addTask())
     _       => loop()
@@ -196,7 +193,7 @@ fn main() = {
         flash       => status
         setFlash m  => { status = m }
         nextSeq     => {
-            seq = inc(seq)
+            seq = satAdd(seq, 1)
             seq
         }
     }

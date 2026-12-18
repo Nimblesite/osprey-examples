@@ -49,9 +49,6 @@ fn githubUser() = "MelbourneDeveloper"
 fn rule() = TerminalUi::dim("  ==================================================")
 
 // ---- tiny integer helpers ---------------------------------------------------
-// UI counters explicitly keep their previous value on arithmetic overflow.
-fn inc(x) = satAdd(x, 1)
-fn dec(x) = satSub(x, 1)
 fn gap(a, b) = match a < b { true => satSub(b, a) false => satSub(a, b) }
 // `%` returns int; these positive constant divisors need no Arith policy.
 // A zero-sized animation cycle has a stationary first frame.
@@ -86,8 +83,8 @@ fn hue(frame) = match modv(a: frame, b: 6) {
 
 // Three rotors at staggered phases + staggered hues = a flowing comet of dots.
 fn comet(frame) =
-    hue(frame) + rotor(frame) + hue(inc(inc(frame))) + rotor(inc(inc(inc(frame)))) +
-    hue(inc(inc(inc(inc(frame))))) + rotor(satAdd(frame, 6) ) + "\e[0m"
+    foldList([{ hueAt: 0, rotorAt: 0 }, { hueAt: 2, rotorAt: 3 }, { hueAt: 4, rotorAt: 6 }], "",
+        fn(rendered, dot) => rendered + hue(satAdd(frame, dot.hueAt)) + rotor(satAdd(frame, dot.rotorAt))) + "\e[0m"
 
 // Animated trailing dots: "" . .. ...
 fn dots(frame) = match modv(a: frame, b: 4) {
@@ -203,11 +200,11 @@ fn codeScreen(file, code) = framed(clearTop(),
 
 // ---- selection movement (pure int -> int) -----------------------------------
 fn moveUp(sel) = match sel > 0 {
-    true  => dec(sel)
+    true  => satSub(sel, 1)
     false => sel
 }
-fn moveDown(sel, n) = match sel < dec(n) {
-    true  => inc(sel)
+fn moveDown(sel, n) = match sel < satSub(n, 1) {
+    true  => satAdd(sel, 1)
     false => sel
 }
 
@@ -345,7 +342,7 @@ fn awaitSpinning(ch, frame, remaining) = match remaining > 0 {
             Some { value } => value
             None => {
                 print(loaderFrame(frame))
-                awaitSpinning(ch, inc(frame), wrapSub(remaining, 1))
+                awaitSpinning(ch, satAdd(frame, 1), wrapSub(remaining, 1))
             }
         }
     }

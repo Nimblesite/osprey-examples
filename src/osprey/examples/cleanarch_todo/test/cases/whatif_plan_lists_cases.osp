@@ -105,13 +105,14 @@ module WhatIfPlanListsCases {
         let plan = probePage(TodoHarness::anonymous(), store, 1)
         let rows = [itemView(2, "p1", false), itemView(4, "p2", true), itemView(3, "p3", false), itemView(1, "p4", false)]
         // sorted p1(2),p2(4 done),p3(3),p4(1); N=4: (2,5) empty with hasPrevious true, all hasNext false
+        let anchors = [expectedRow(0, 1, itemView(4, "p2", true)), expectedRow(3, 3, itemView(1, "p4", false))]
+        let idBranches = mapList([0, 2], fn(at) => planIdBranch(at, [2, 4, 3, 1]))
+        let storeChecks = [
+            planStored(plan, seeds, ["p4", "p1", "p3", "p2"]),
+            structuralEquals(planStoredDones(plan.items), [false, false, false, true]),
+            structuralEquals(plan.lists, store.lists)
+        ]
         checkWholePlan(plan, rows, "no sign-in needed to plan pages; four answers, store untouched", anonymousTitles,
-            mapList([0, 2], fn(at) => planIdBranch(at, [2, 4, 3, 1])), [
-                planRowIs(plan.settled, 0, 1, itemView(4, "p2", true)),
-                planRowIs(plan.settled, 3, 3, itemView(1, "p4", false)),
-                planStored(plan, seeds, ["p4", "p1", "p3", "p2"]),
-                structuralEquals(planStoredDones(plan.items), [false, false, false, true]),
-                structuralEquals(plan.lists, [TodoHarness::seedList(1, "Open", "#5C6BC0")])
-        ])
+            idBranches, listConcat(checkPlanRows(plan, anchors), storeChecks))
     }
 }
