@@ -138,7 +138,7 @@ fn loaderFrame(frame) =
 
 // ---- list rendering: each row is a string, the list folds via recursion -----
 fn rowLine(i, sel: int, nameP, starP, lang) = match i == sel {
-    true  => "  " + paint(cyan, ">") + " " + paint(invert, " " + nameP + "* " + starP + lang + " ")
+    true  => selected(nameP + "* " + starP + lang)
     false => "    " + paint(bold, nameP) + paint(yellow, "* " + starP) + paint(dim, lang)
 }
 
@@ -159,13 +159,15 @@ fn rowsText(doc, sel, n) = rowFold(
 // Every full-screen paint starts by clearing and homing the cursor.
 fn clearTop() = "\e[?25l\e[2J\e[H\n  "
 
-fn screenText(doc, sel, n) =
-    "\n" +
-    paint(bold, paint(cyan, "  OSPREY  -  GitHub Repos: ${githubUser()}  (live API)")) + "\n" +
-    rule() + "\n\n" +
-    rowsText(doc: doc, sel: sel, n: n) + "\n" +
-    rule() + "\n" +
-    paint(dim, "  up/down or j/k move    enter details    q quit")
+fn selected(text) = "  " + paint(cyan, ">") + " " + paint(invert, " " + text + " ")
+
+fn framed(top, title, body, help) =
+    top + title + "\n" + rule() + "\n\n" + body + "\n" + rule() + "\n" + paint(dim, help)
+
+fn screenText(doc, sel, n) = framed("\n",
+    paint(bold, paint(cyan, "  OSPREY  -  GitHub Repos: ${githubUser()}  (live API)")),
+    rowsText(doc: doc, sel: sel, n: n),
+    "  up/down or j/k move    enter details    q quit")
 
 // ---- detail view: shows the repo header + its LIVE file tree (/contents) ----
 // Each tree entry exposes name / type / size / path. `path` is the full path
@@ -182,7 +184,7 @@ fn treeRow(tree, i, sel) = {
     let glyph = icon(t: t) + " " + pad(s: entField(tree: tree, i: i, key: "name"), n: 34)
     let measured = sizeText(t: t, s: entField(tree: tree, i: i, key: "size"))
     match i == sel {
-        true  => "  " + paint(cyan, ">") + " " + paint(invert, " " + glyph + pad(s: measured, n: 12) + " ")
+        true  => selected(glyph + pad(s: measured, n: 12))
         false => "    " + nameColor(t: t, s: glyph) + paint(dim, measured)
     }
 }
@@ -202,23 +204,19 @@ fn winStart(sel, n) = match n < 23 {
 fn treeRows(tree, first, last, sel) = rowFold(
     fn(i, s) => treeRow(tree: tree, i: i, sel: s), first, last, sel)
 
-fn treeScreen(repo, path, tree, sel, n) =
-    clearTop() +
-    paint(bold, paint(cyan, "FILES  ")) + paint(green, repo) + paint(dim, "/" + path) + "\n" +
-    rule() + "\n\n" +
-    treeRows(tree: tree, first: winStart(sel: sel, n: n),
-             last: min(satAdd(winStart(sel: sel, n: n), 22), n), sel: sel) + "\n" +
-    rule() + "\n" +
-    paint(dim, "  up/down move    enter open dir/file    esc back")
+fn treeScreen(view) = {
+    let first = winStart(sel: view.sel, n: view.n)
+    framed(clearTop(),
+        paint(bold, paint(cyan, "FILES  ")) + paint(green, view.repo) + paint(dim, "/" + view.path),
+        treeRows(tree: view.tree, first: first, last: min(satAdd(first, 22), view.n), sel: view.sel),
+        "  up/down move    enter open dir/file    esc back")
+}
 
 // The code viewer: the file's raw source, downloaded live, with a header.
-fn codeScreen(file, code) =
-    clearTop() +
-    paint(bold, paint(magenta, "CODE  ")) + paint(green, file) + paint(dim, "   (${length(code)} bytes, live raw)") + "\n" +
-    rule() + "\n\n" +
-    take(code, 2400) + "\n\n" +
-    rule() + "\n" +
-    paint(dim, "  press any key to go back")
+fn codeScreen(file, code) = framed(clearTop(),
+    paint(bold, paint(magenta, "CODE  ")) + paint(green, file) + paint(dim, "   (${length(code)} bytes, live raw)"),
+    take(code, 2400) + "\n",
+    "  press any key to go back")
 
 // ---- selection movement (pure int -> int) -----------------------------------
 fn moveUp(sel) = match sel > 0 {
@@ -264,33 +262,33 @@ fn browseDir(repo, path) ![Console, Terminal, Http, div] =
     }
 
 fn openTree(repo, path, body) ![Console, Terminal, Http, div] = match jsonParse(body) {
-    Success { tree } => browseLoop(repo: repo, path: path, tree: tree, sel: 0, n: jsonLength(tree, ""))
+    Success { tree } => browseLoop({ repo: repo, path: path, tree: tree, sel: 0, n: jsonLength(tree, "") })
     Error { message: _ } => waitMessage(msg: "Could not read /" + path)
 }
 
-fn browseLoop(repo, path, tree, sel, n) ![Console, Terminal, Http, div] = {
-    perform Console.print(treeScreen(repo: repo, path: path, tree: tree, sel: sel, n: n))
+fn browseLoop(view) ![Console, Terminal, Http, div] = {
+    perform Console.print(treeScreen(view))
     match perform Terminal.readKey() {
-        Success { value } => browseKey(repo: repo, path: path, tree: tree, sel: sel, n: n, key: value)
+        Success { value } => browseKey(view, value)
         Error { message: _ } => perform Console.print("")
     }
 }
 
-fn browseKey(repo, path, tree, sel, n, key) ![Console, Terminal, Http, div] = match key {
-    "Enter" => openEntry(repo: repo, path: path, tree: tree, sel: sel, n: n)
+fn browseKey(view, key) ![Console, Terminal, Http, div] = match key {
+    "Enter" => openEntry(view)
     "Esc" | "u" => perform Console.print("")
-    _       => browseLoop(repo: repo, path: path, tree: tree, sel: nextSel(sel: sel, n: n, key: key), n: n)
+    _       => browseLoop(view { sel: nextSel(sel: view.sel, n: view.n, key: key) })
 }
 
 // Enter on a dir descends (recursion); Enter on a file views its source. Either
 // way, control flows back here afterwards to re-display this directory level.
-fn openEntry(repo, path, tree, sel, n) ![Console, Terminal, Http, div] = {
-    let entry = entField(tree: tree, i: sel, key: "path")
-    match entField(tree: tree, i: sel, key: "type") {
-        "dir" => browseDir(repo: repo, path: entry)
-        _     => viewFile(repo: repo, file: entry)
+fn openEntry(view) ![Console, Terminal, Http, div] = {
+    let entry = entField(tree: view.tree, i: view.sel, key: "path")
+    match entField(tree: view.tree, i: view.sel, key: "type") {
+        "dir" => browseDir(repo: view.repo, path: entry)
+        _     => viewFile(repo: view.repo, file: entry)
     }
-    browseLoop(repo: repo, path: path, tree: tree, sel: sel, n: n)
+    browseLoop(view)
 }
 
 fn viewFile(repo, file) ![Console, Terminal, Http] =
