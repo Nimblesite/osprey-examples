@@ -79,21 +79,18 @@ module TodoDomain {
         _ => LevelNone
     }
 
-    /// A priority's wire number, the enum value it came from.
-    export fn priorityLevel(priority) = match priority {
-        LevelLow => 1
-        LevelMedium => 2
-        LevelHigh => 3
-        LevelNone => 0
+    fn priorityDetails(priority) = match priority {
+        LevelNone => { level: 0, name: "None" }
+        LevelLow => { level: 1, name: "Low" }
+        LevelMedium => { level: 2, name: "Medium" }
+        LevelHigh => { level: 3, name: "High" }
     }
 
+    /// A priority's wire number, the enum value it came from.
+    export fn priorityLevel(priority) = priorityDetails(priority).level
+
     /// A priority's display name, `PriorityLevel.ToString()`.
-    export fn priorityName(priority) = match priority {
-        LevelNone => "None"
-        LevelLow => "Low"
-        LevelMedium => "Medium"
-        LevelHigh => "High"
-    }
+    export fn priorityName(priority) = priorityDetails(priority).name
 
     /// TodoItemCompletedEvent: what the Done setter raises on a false-to-true flip.
     export fn completed(item) = TodoItemCompleted { itemId: item.id, listId: item.listId, title: item.title }

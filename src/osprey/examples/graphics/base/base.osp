@@ -82,11 +82,18 @@ module SceneBase {
     /// so every oscillator below is written in the time it takes to come around.
     fn phase(t, periodMs) = intDiv((t * unit()) , periodMs) 
 
-    /// Swing and sway differ by a quarter turn, so a pair traces a Lissajous figure.
-    fn swing(period, centre, amplitude) = wave(period, centre, amplitude, 0)
-    fn sway(period, centre, amplitude) = wave(period, centre, amplitude, quarterTurn())
-    fn wave(period, centre, amplitude, offset) =
-        Wave { period: period, centre: centre, amplitude: amplitude, offset: offset }
+    /// Six oscillators occupy the same slots in every scene. The fold's second
+    /// axis and the vertical pan are a quarter turn out of phase with the first axis.
+    fn oscillator(period, centre, amplitude) = { period: period, centre: centre, amplitude: amplitude }
+
+    fn oscillation(spec, offset) =
+        Wave { period: spec.period, centre: spec.centre, amplitude: spec.amplitude, offset: offset }
+
+    fn sceneMotion(foldX, foldY, zoom, spin, colour, glow, panX, panY) = [
+        oscillation(foldX, 0), oscillation(foldY, quarterTurn()), oscillation(zoom, 0),
+        spin, colour,
+        oscillation(glow, 0), oscillation(panX, 0), oscillation(panY, quarterTurn())
+    ]
 
     fn sample(motion, t) = match motion {
         Wave { period, centre, amplitude, offset } =>
@@ -101,11 +108,11 @@ module SceneBase {
     /// ever repeating itself. The rest breathe the zoom, turn the plane once
     /// every 73 seconds, walk the colour wheel, pulse the neon cores, and pan
     /// the viewport on a slow Lissajous figure.
-    fn originalMotion() = [
-        swing(27000, 4055, 1105), sway(37000, 3768, 1064), swing(41000, 4300, 1350),
+    fn originalMotion() = sceneMotion(
+        oscillator(27000, 4055, 1105), oscillator(37000, 3768, 1064), oscillator(41000, 4300, 1350),
         Turn { period: 73000, wrapped: false }, Turn { period: 19000, wrapped: false },
-        swing(11000, 1150, 720), swing(53000, 0, 700), sway(61000, 0, 620)
-    ]
+        oscillator(11000, 1150, 720), oscillator(53000, 0, 700), oscillator(61000, 0, 620)
+    )
 
     /// Kali's grade, in thousandths. Every one of these used to be written into
     /// the shader source; they are authored numbers, so Osprey owns them.
@@ -129,11 +136,11 @@ module SceneBase {
     /// close to one composed form instead of boiling through unrelated shapes,
     /// and the spin is a barely perceptible pendulum rather than a perpetual
     /// turn. Light moves through its fixed palette once every nine minutes.
-    fn opalMotion() = [
-        swing(83000, 4055, 30), sway(107000, 4525, 24), swing(47000, 4250, 180),
-        swing(89000, 0, 70), Turn { period: 558000, wrapped: true },
-        swing(13000, 2700, 260), swing(97000, 170, 40), sway(127000, -110, 35)
-    ]
+    fn opalMotion() = sceneMotion(
+        oscillator(83000, 4055, 30), oscillator(107000, 4525, 24), oscillator(47000, 4250, 180),
+        oscillation(oscillator(89000, 0, 70), 0), Turn { period: 558000, wrapped: true },
+        oscillator(13000, 2700, 260), oscillator(97000, 170, 40), oscillator(127000, -110, 35)
+    )
 
     /// Opal is a fixed composition: its colours and placements are its identity
     /// and stay in the shader. Only its dynamic range is tunable from here.
@@ -150,11 +157,11 @@ module SceneBase {
     /// The character. The fold slots now frame the backdrop rather than the
     /// subject, the spin is a slow lean of a few degrees, and the core glow
     /// breathes the rim light every five seconds.
-    fn characterMotion() = [
-        swing(31000, 3300, 240), sway(43000, 3100, 200), swing(17000, 4300, 120),
-        swing(9000, 0, 60), Turn { period: 23000, wrapped: false },
-        swing(5000, 3200, 700), swing(13000, 80, 90), sway(19000, 120, 70)
-    ]
+    fn characterMotion() = sceneMotion(
+        oscillator(31000, 3300, 240), oscillator(43000, 3100, 200), oscillator(17000, 4300, 120),
+        oscillation(oscillator(9000, 0, 60), 0), Turn { period: 23000, wrapped: false },
+        oscillator(5000, 3200, 700), oscillator(13000, 80, 90), oscillator(19000, 120, 70)
+    )
 
     /// The character's grade, including the two slots only it reads: how far the
     /// backdrop's fold is zoomed out, and how far down it is mixed.
