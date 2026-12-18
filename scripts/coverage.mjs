@@ -14,6 +14,10 @@ let baselinePath = null;
 while (argv[0] === "--thresholds" || argv[0] === "--baseline") {
   const flag = argv.shift();
   const value = argv.shift();
+  if (!value) {
+    console.error(`missing value for ${flag}`);
+    process.exit(2);
+  }
   if (flag === "--thresholds") thresholdsPath = value;
   else baselinePath = value;
 }
@@ -31,23 +35,30 @@ const failures = [];
 if (!(floor >= 80 && floor <= 100)) {
   failures.push(`default_threshold ${floor}% must be between 80% and 100%`);
 }
+if (Object.keys(projects).length === 0) {
+  failures.push(`${thresholdsPath}: defines no projects`);
+}
 for (const [project, threshold] of Object.entries(projects)) {
   if (!(threshold >= floor && threshold <= 100)) {
     failures.push(`${project}: threshold ${threshold}% is below default_threshold ${floor}%`);
   }
 }
 
-if (baselinePath && existsSync(baselinePath)) {
-  const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
-  const baseFloor = Number(baseline.default_threshold ?? 0);
-  if (floor < baseFloor) {
-    failures.push(`default_threshold ${floor}% is below baseline ${baseFloor}% (thresholds only ratchet up)`);
-  }
-  for (const [project, baseThreshold] of Object.entries(baseline.projects ?? {})) {
-    if (!(project in projects)) {
-      failures.push(`${project}: threshold ${baseThreshold}% was removed (thresholds only ratchet up)`);
-    } else if (Number(projects[project]) < Number(baseThreshold)) {
-      failures.push(`${project}: threshold ${projects[project]}% is below baseline ${baseThreshold}% (thresholds only ratchet up)`);
+if (baselinePath) {
+  if (!existsSync(baselinePath)) {
+    failures.push(`${baselinePath}: baseline file not found`);
+  } else {
+    const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
+    const baseFloor = Number(baseline.default_threshold ?? 0);
+    if (floor < baseFloor) {
+      failures.push(`default_threshold ${floor}% is below baseline ${baseFloor}% (thresholds only ratchet up)`);
+    }
+    for (const [project, baseThreshold] of Object.entries(baseline.projects ?? {})) {
+      if (!(project in projects)) {
+        failures.push(`${project}: threshold ${baseThreshold}% was removed (thresholds only ratchet up)`);
+      } else if (Number(projects[project]) < Number(baseThreshold)) {
+        failures.push(`${project}: threshold ${projects[project]}% is below baseline ${baseThreshold}% (thresholds only ratchet up)`);
+      }
     }
   }
 }

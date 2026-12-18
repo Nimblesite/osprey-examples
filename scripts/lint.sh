@@ -38,6 +38,7 @@ echo "==> Every example has a check and a README [EXAMPLES-SUITE]"
 for dir in src/osprey/examples/*/; do
   name=$(basename "$dir")
   grep -qE "^${name}\(\) \{" scripts/test.sh || { echo "$name has no check in scripts/test.sh"; exit 1; }
+  grep -qE "^all=\((.* )?${name}( .*)?\)$" scripts/test.sh || { echo "$name is not listed in all=() in scripts/test.sh"; exit 1; }
   [ -n "$(tracked "$dir"'README.md' "$dir"'*/README.md')" ] || { echo "$name has no README"; exit 1; }
 done
 node scripts/check-links.mjs

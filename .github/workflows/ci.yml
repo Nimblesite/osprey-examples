@@ -167,12 +167,8 @@ jobs:
       - name: Enforce coverage-thresholds.json and ratchet against main [COVERAGE-RATCHET]
         run: |
           git fetch --quiet --depth=1 origin main
-          if git show FETCH_HEAD:coverage-thresholds.json > target/main-thresholds.json 2>/dev/null; then
-            node scripts/coverage.mjs --baseline target/main-thresholds.json . target/coverage/*.json
-          else
-            rm -f target/main-thresholds.json
-            node scripts/coverage.mjs . target/coverage/*.json
-          fi
+          git show FETCH_HEAD:coverage-thresholds.json > target/main-thresholds.json
+          node scripts/coverage.mjs --baseline target/main-thresholds.json . target/coverage/*.json
 
   # ── Required status check ─────────────────────────────────────────────────────────────────────────────────────
 
