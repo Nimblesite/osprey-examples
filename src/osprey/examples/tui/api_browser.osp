@@ -54,15 +54,16 @@ effect Http {
 fn githubUser() = "MelbourneDeveloper"
 
 // ---- ANSI color helpers (pure string wrappers) -----------------------------
-fn cyan(s: string) = "\e[36m${s}\e[0m"
-fn green(s: string) = "\e[32m${s}\e[0m"
-fn yellow(s: string) = "\e[33m${s}\e[0m"
-fn magenta(s: string) = "\e[35m${s}\e[0m"
-fn bold(s: string) = "\e[1m${s}\e[0m"
-fn dim(s: string) = "\e[2m${s}\e[0m"
-fn invert(s: string) = "\e[7m${s}\e[0m"
+let cyan = 36
+let green = 32
+let yellow = 33
+let magenta = 35
+let bold = 1
+let dim = 2
+let invert = 7
+fn paint(code, text) = "\e[${toString(code)}m${text}\e[0m"
 
-fn rule() = dim("  ==================================================")
+fn rule() = paint(dim, "  ==================================================")
 
 // ---- tiny integer helpers ---------------------------------------------------
 // UI counters explicitly keep their previous value on arithmetic overflow.
@@ -130,15 +131,15 @@ fn waveBar(i, width, pos, frame) = match i < width {
 // One full frame of the loader, addressed to a freshly-cleared screen.
 fn loaderFrame(frame) =
     "\e[?25l\e[2J\e[H\n\n\n\n" +
-    "          " + bold(cyan("O S P R E Y")) + dim("  github browser") + "\n\n" +
-    "          " + comet(frame) + bold("   Talking to GitHub") + hue(frame) + dots(frame) + "\e[0m\n\n" +
+    "          " + paint(bold, paint(cyan, "O S P R E Y")) + paint(dim, "  github browser") + "\n\n" +
+    "          " + comet(frame) + paint(bold, "   Talking to GitHub") + hue(frame) + dots(frame) + "\e[0m\n\n" +
     "       " + waveBar(0, waveWidth(), wavePos(frame), frame) + "\n\n" +
-    "          " + dim("live HTTPS  -  api.github.com  -  press q to quit")
+    "          " + paint(dim, "live HTTPS  -  api.github.com  -  press q to quit")
 
 // ---- list rendering: each row is a string, the list folds via recursion -----
 fn rowLine(i, sel: int, nameP, starP, lang) = match i == sel {
-    true  => "  " + cyan(">") + " " + invert(" " + nameP + "* " + starP + lang + " ")
-    false => "    " + bold(nameP) + yellow("* " + starP) + dim(lang)
+    true  => "  " + paint(cyan, ">") + " " + paint(invert, " " + nameP + "* " + starP + lang + " ")
+    false => "    " + paint(bold, nameP) + paint(yellow, "* " + starP) + paint(dim, lang)
 }
 
 fn rowText(doc, i, sel) = rowLine(
@@ -160,11 +161,11 @@ fn clearTop() = "\e[?25l\e[2J\e[H\n  "
 
 fn screenText(doc, sel, n) =
     "\n" +
-    bold(cyan("  OSPREY  -  GitHub Repos: ${githubUser()}  (live API)")) + "\n" +
+    paint(bold, paint(cyan, "  OSPREY  -  GitHub Repos: ${githubUser()}  (live API)")) + "\n" +
     rule() + "\n\n" +
     rowsText(doc: doc, sel: sel, n: n) + "\n" +
     rule() + "\n" +
-    dim("  up/down or j/k move    enter details    q quit")
+    paint(dim, "  up/down or j/k move    enter details    q quit")
 
 // ---- detail view: shows the repo header + its LIVE file tree (/contents) ----
 // Each tree entry exposes name / type / size / path. `path` is the full path
@@ -181,8 +182,8 @@ fn treeRow(tree, i, sel) = {
     let glyph = icon(t: t) + " " + pad(s: entField(tree: tree, i: i, key: "name"), n: 34)
     let measured = sizeText(t: t, s: entField(tree: tree, i: i, key: "size"))
     match i == sel {
-        true  => "  " + cyan(">") + " " + invert(" " + glyph + pad(s: measured, n: 12) + " ")
-        false => "    " + nameColor(t: t, s: glyph) + dim(measured)
+        true  => "  " + paint(cyan, ">") + " " + paint(invert, " " + glyph + pad(s: measured, n: 12) + " ")
+        false => "    " + nameColor(t: t, s: glyph) + paint(dim, measured)
     }
 }
 
@@ -203,21 +204,21 @@ fn treeRows(tree, first, last, sel) = rowFold(
 
 fn treeScreen(repo, path, tree, sel, n) =
     clearTop() +
-    bold(cyan("FILES  ")) + green(repo) + dim("/" + path) + "\n" +
+    paint(bold, paint(cyan, "FILES  ")) + paint(green, repo) + paint(dim, "/" + path) + "\n" +
     rule() + "\n\n" +
     treeRows(tree: tree, first: winStart(sel: sel, n: n),
              last: min(satAdd(winStart(sel: sel, n: n), 22), n), sel: sel) + "\n" +
     rule() + "\n" +
-    dim("  up/down move    enter open dir/file    esc back")
+    paint(dim, "  up/down move    enter open dir/file    esc back")
 
 // The code viewer: the file's raw source, downloaded live, with a header.
 fn codeScreen(file, code) =
     clearTop() +
-    bold(magenta("CODE  ")) + green(file) + dim("   (${length(code)} bytes, live raw)") + "\n" +
+    paint(bold, paint(magenta, "CODE  ")) + paint(green, file) + paint(dim, "   (${length(code)} bytes, live raw)") + "\n" +
     rule() + "\n\n" +
     take(code, 2400) + "\n\n" +
     rule() + "\n" +
-    dim("  press any key to go back")
+    paint(dim, "  press any key to go back")
 
 // ---- selection movement (pure int -> int) -----------------------------------
 fn moveUp(sel) = match sel > 0 {
@@ -235,7 +236,7 @@ fn drawScreen(doc, sel, n) !Console =
 
 fn endApp() ![Console, Terminal] = {
     perform Terminal.raw(0)
-    perform Console.print("\e[?25h" + green("  Goodbye!"))
+    perform Console.print("\e[?25h" + paint(green, "  Goodbye!"))
 }
 
 // ---- the file-system browser: navigate dirs, view source -------------------
@@ -304,7 +305,7 @@ fn showCode(file, code) ![Console, Terminal] = {
 }
 
 fn waitMessage(msg) ![Console, Terminal] = {
-    perform Console.print(clearTop() + magenta(msg))
+    perform Console.print(clearTop() + paint(magenta, msg))
     match perform Terminal.readKey() { _ => perform Console.print("") }
 }
 

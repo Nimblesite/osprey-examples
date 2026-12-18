@@ -55,13 +55,14 @@ effect Diag {
 }
 
 // ---- ANSI helpers (pure) ----------------------------------------------------
-fn cyan(s: string) = "\e[36m${s}\e[0m"
-fn green(s: string) = "\e[32m${s}\e[0m"
-fn yellow(s: string) = "\e[33m${s}\e[0m"
-fn dim(s: string) = "\e[2m${s}\e[0m"
-fn bold(s: string) = "\e[1m${s}\e[0m"
-fn invert(s: string) = "\e[7m${s}\e[0m"
-fn rule() = dim("  ------------------------------------------")
+let cyan = 36
+let green = 32
+let yellow = 33
+let dim = 2
+let bold = 1
+let invert = 7
+fn paint(code, text) = "\e[${toString(code)}m${text}\e[0m"
+fn rule() = paint(dim, "  ------------------------------------------")
 
 // UI counters explicitly keep their previous value on arithmetic overflow.
 fn inc(x) = satAdd(x, 1)
@@ -83,26 +84,26 @@ fn rowCount(text) = match length(text) {
 
 // Highlight the selected row by inverting its "#N " prefix (the server numbers
 // tasks from 1). Pure string rewriting — no list indexing.
-fn highlight(text, sel) = match replace(text, "#${toString(inc(sel))} ", invert(" #${toString(inc(sel))} ")) {
+fn highlight(text, sel) = match replace(text, "#${toString(inc(sel))} ", paint(invert, " #${toString(inc(sel))} ")) {
     Success { value } => value
     Error { message: _ } => text
 }
 
 fn cursorLine(text, sel) = match rowCount(text) {
-    0 => dim("  (no tasks yet — press 'a' to add one)")
-    _ => dim("  cursor on task ") + cyan("#${toString(inc(sel))}") + dim(" of ${toString(rowCount(text))}")
+    0 => paint(dim, "  (no tasks yet — press 'a' to add one)")
+    _ => paint(dim, "  cursor on task ") + paint(cyan, "#${toString(inc(sel))}") + paint(dim, " of ${toString(rowCount(text))}")
 }
 
 // ---- the screen: a pure string built from the current model -----------------
 fn screen(text, sel, msg) =
     "\e[?25l\e[2J\e[H\n" +
-    bold(cyan("  OSPREY task board")) + dim("   live @ http://127.0.0.1:8080") + "\n" +
+    paint(bold, paint(cyan, "  OSPREY task board")) + paint(dim, "   live @ http://127.0.0.1:8080") + "\n" +
     rule() + "\n\n" +
     highlight(text, sel) + "\n" +
     cursorLine(text, sel) + "\n" +
     rule() + "\n" +
-    dim("  j/k move    a add    r refresh    q quit") + "\n  " +
-    yellow(msg)
+    paint(dim, "  j/k move    a add    r refresh    q quit") + "\n  " +
+    paint(yellow, msg)
 
 // ---- selection movement (pure) ----------------------------------------------
 fn clamp(x, hi) = max(0, min(x, max(0, dec(hi))))
@@ -125,7 +126,7 @@ fn addTask() ![Net, Model] = {
 
 fn endApp() ![Out, Term] = {
     perform Term.raw(0)
-    perform Out.line("\e[?25h" + green("  goodbye!"))
+    perform Out.line("\e[?25h" + paint(green, "  goodbye!"))
 }
 
 fn loop() ![Out, Term, Net, Model, div] = {

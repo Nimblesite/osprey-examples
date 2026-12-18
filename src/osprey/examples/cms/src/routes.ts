@@ -7,20 +7,14 @@ import { type Request, type Response } from "express";
 import { type Config } from "./settings.ts";
 import { removeFile, saveText } from "./git.ts";
 import { isMedia, kindFor, safePath } from "./paths.ts";
-import { failed, problem, savedJson } from "./replies.ts";
+import { answered, problem, savedJson } from "./replies.ts";
 import { encoded } from "./upload.ts";
 
 const TEXT = "text/plain; charset=utf-8";
 
 /** The editor's own file `name`, typed, or a 500 naming what is missing. */
 export function asset(config: Config, res: Response, name: string, type: string) {
-  const text = readFile(`${config.editor}/${name}`);
-  switch (text.kind) {
-    case "success":
-      return res.type(type).send(text.value);
-    case "error":
-      return failed(res, text.message);
-  }
+  return sent(res, type, readFile(`${config.editor}/${name}`));
 }
 
 /** Whether `path` names an existing regular file. */
@@ -50,12 +44,7 @@ export function withPath(config: Config, req: Request, res: Response, work: (pat
 }
 
 function saving(res, path, outcome) {
-  switch (outcome.kind) {
-    case "success":
-      return res.json(savedJson(path, outcome.value));
-    case "error":
-      return failed(res, outcome.message);
-  }
+  return answered(res, outcome, (value) => res.json(savedJson(path, value)));
 }
 
 /** `GET /api/file`: the Markdown text of `path`. */
@@ -87,14 +76,9 @@ export function previewed(config: Config, res: Response, path) {
   if (!isMedia(path)) {
     return problem(res, 400, `${path} is not an image, video or audio file`);
   }
-  return exists(config, path) ? sent(res, encoded(config, path)) : problem(res, 404, `${path} does not exist`);
+  return exists(config, path) ? sent(res, TEXT, encoded(config, path)) : problem(res, 404, `${path} does not exist`);
 }
 
-function sent(res: Response, text) {
-  switch (text.kind) {
-    case "success":
-      return res.type(TEXT).send(text.value);
-    case "error":
-      return failed(res, text.message);
-  }
+function sent(res, type, text) {
+  return answered(res, text, (value) => res.type(type).send(value));
 }

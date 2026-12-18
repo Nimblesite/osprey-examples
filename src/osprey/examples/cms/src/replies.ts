@@ -17,6 +17,15 @@ export function failed(res: Response, message: string) {
   return problem(res, 500, message);
 }
 
+export function answered(res: Response, outcome, send) {
+  switch (outcome.kind) {
+    case "success":
+      return send(outcome.value);
+    case "error":
+      return failed(res, outcome.message);
+  }
+}
+
 /** A commit reply: `{"commit", "path"}`. [CMS-API-SAVE] */
 export function savedJson(path: string, saved: Saved) {
   return JsonObject([JsonMember("commit", JsonString(saved.commit)), JsonMember("path", JsonString(path))]);

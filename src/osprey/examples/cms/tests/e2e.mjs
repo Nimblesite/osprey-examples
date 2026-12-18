@@ -153,25 +153,22 @@ function alive(ctx, label) {
 const shown = (ctx, ...kinds) => listed([...ctx.files]).filter((file) => kinds.includes(file.kind)).map((file) => file.path);
 const say = (ctx, text) => `${text} [${ctx.memory}]`;
 
-/** GET /api/file: a 200 text reply; its bytes. */
-async function fetched(ctx, file) {
-  return typed(await call(ctx.port, "GET", target("/api/file", { path: file })), 200, "text/plain;charset=utf-8", say(ctx, `GET /api/file ${file}`));
+const fileCall = (ctx, method, route, file, body) => call(ctx.port, method, target(route, { path: file }), body);
+const fileLabel = (ctx, method, route, file) => say(ctx, `${method} ${route} ${file}`);
+
+async function readText(ctx, route, file, mime) {
+  return typed(await fileCall(ctx, "GET", route, file), 200, mime, fileLabel(ctx, "GET", route, file));
 }
 
-/** GET /api/media: a 200 text reply; its bytes. */
-async function previewed(ctx, file) {
-  return typed(await call(ctx.port, "GET", target("/api/media", { path: file })), 200, "text/plain", say(ctx, `GET /api/media ${file}`));
+const fetched = (ctx, file) => readText(ctx, "/api/file", file, "text/plain;charset=utf-8");
+const previewed = (ctx, file) => readText(ctx, "/api/media", file, "text/plain");
+
+async function changeFile(ctx, method, file, body) {
+  return json(await fileCall(ctx, method, "/api/file", file, body), 200, fileLabel(ctx, method, "/api/file", file));
 }
 
-/** PUT /api/file, the editor's save; the JSON reply. */
-async function save(ctx, file, text) {
-  return json(await call(ctx.port, "PUT", target("/api/file", { path: file }), text), 200, say(ctx, `PUT /api/file ${file}`));
-}
-
-/** DELETE /api/file; the JSON reply. */
-async function remove(ctx, file) {
-  return json(await call(ctx.port, "DELETE", target("/api/file", { path: file })), 200, say(ctx, `DELETE /api/file ${file}`));
-}
+const save = (ctx, file, text) => changeFile(ctx, "PUT", file, text);
+const remove = (ctx, file) => changeFile(ctx, "DELETE", file);
 
 /** POST one part of an upload; the reply. */
 function send(ctx, file, params, body) {
@@ -223,7 +220,7 @@ async function browse(ctx) {
 /** Only Markdown is edited as text: every other file under the roots is a 400. */
 async function notText(ctx) {
   for (const file of shown(ctx, ...MEDIA, "other")) {
-    failure(await call(ctx.port, "GET", target("/api/file", { path: file })), 400, say(ctx, `GET /api/file ${file}`));
+    failure(await fileCall(ctx, "GET", "/api/file", file), 400, fileLabel(ctx, "GET", "/api/file", file));
   }
 }
 
@@ -239,8 +236,9 @@ async function preview(ctx) {
 
 /** A missing file is a 404 with a reason, never an empty page or an empty preview. */
 async function missing(ctx) {
-  failure(await call(ctx.port, "GET", target("/api/file", { path: "content/missing.md" })), 404, say(ctx, "GET /api/file content/missing.md"));
-  failure(await call(ctx.port, "GET", target("/api/media", { path: "media/missing.png" })), 404, say(ctx, "GET /api/media media/missing.png"));
+  for (const [route, file] of [["/api/file", "content/missing.md"], ["/api/media", "media/missing.png"]]) {
+    failure(await fileCall(ctx, "GET", route, file), 404, fileLabel(ctx, "GET", route, file));
+  }
 }
 
 /** Edit the home page and save it; save the same text again, which changes nothing. */
@@ -264,13 +262,10 @@ async function nestedPage(ctx) {
   ctx.files.add(file);
   ok(disk(ctx.site, file).equals(Buffer.from(text)), say(ctx, `Edit ${file}: the bytes on disk, folders created`));
   await tree(ctx);
-  committed(ctx, await remove(ctx, file), file, "Delete");
-  ctx.files.delete(file);
-  ok(!exists(ctx.site, file), say(ctx, `Delete ${file}: gone from disk`));
-  await tree(ctx);
+  await removedFromSite(ctx, file);
   const before = head(ctx.site);
-  failure(await call(ctx.port, "DELETE", target("/api/file", { path: file })), 404, say(ctx, `DELETE ${file} again`));
-  failure(await call(ctx.port, "GET", target("/api/file", { path: file })), 404, say(ctx, `GET /api/file ${file} after the delete`));
+  failure(await fileCall(ctx, "DELETE", "/api/file", file), 404, say(ctx, `DELETE ${file} again`));
+  failure(await fileCall(ctx, "GET", "/api/file", file), 404, say(ctx, `GET /api/file ${file} after the delete`));
   equal(head(ctx.site), before, say(ctx, `delete of the missing ${file}: no new commit`));
 }
 
@@ -293,14 +288,15 @@ async function emptiedPage(ctx) {
   await tree(ctx);
 }
 
-/** Media is deleted like a page, and committed as such. */
-async function deletedMedia(ctx) {
-  const file = "media/notes.txt";
+async function removedFromSite(ctx, file) {
   committed(ctx, await remove(ctx, file), file, "Delete");
   ctx.files.delete(file);
   ok(!exists(ctx.site, file), say(ctx, `Delete ${file}: gone from disk`));
   await tree(ctx);
 }
+
+/** Media is deleted like a page, and committed as such. */
+const deletedMedia = (ctx) => removedFromSite(ctx, "media/notes.txt");
 
 /** A deterministic clip: `size` bytes holding every byte value, NUL included. */
 function clip(size) {
@@ -349,14 +345,15 @@ async function uploaded(ctx) {
 }
 
 /** An image may land under any root: the kind comes from the extension, not the folder. */
-async function uploadedImage(ctx) {
-  const file = "content/picture.png";
-  const bytes = clip(70_000);
+async function uploadedToSite(ctx, file, size) {
+  const bytes = clip(size);
   committed(ctx, await deliver(ctx, file, bytes), file, "Upload");
   ctx.files.add(file);
   ok(disk(ctx.site, file).equals(bytes), say(ctx, `Upload ${file}: the bytes on disk are the clip's`));
   await tree(ctx);
 }
+
+const uploadedImage = (ctx) => uploadedToSite(ctx, "content/picture.png", 70_000);
 
 /** The uploads the server must refuse: out of order, out of range, undecodable, or not a media kind. */
 function refused(split) {
@@ -390,14 +387,7 @@ async function rejectedUploads(ctx) {
 }
 
 /** The editor retries the refused upload in order and it works: a failed upload must not jam its path. */
-async function retriedUpload(ctx) {
-  const file = "media/oops.mp4";
-  const bytes = clip(590_000);
-  committed(ctx, await deliver(ctx, file, bytes), file, "Upload");
-  ctx.files.add(file);
-  ok(disk(ctx.site, file).equals(bytes), say(ctx, `Upload ${file}: the bytes on disk are the clip's`));
-  await tree(ctx);
-}
+const retriedUpload = (ctx) => uploadedToSite(ctx, "media/oops.mp4", 590_000);
 
 /** Every entry of the site outside `.git`: its path and, for a file, the hash of its bytes. */
 function snapshot(site) {
