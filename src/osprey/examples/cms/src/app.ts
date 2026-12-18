@@ -1,4 +1,5 @@
 // osprey: namespace=cms
+// osprey: flavor=typescript
 // osprey: module=App
 
 /** Every route of the CMS, registered on one application. [CMS-API] */

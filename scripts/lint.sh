@@ -6,9 +6,18 @@ cd "$(dirname "$0")/.."
 tool() { uvx --quiet --from "$1" "${@:2}"; }
 tracked() { git ls-files -co --exclude-standard -- "$@"; }
 # Arrays by a loop, not mapfile: macOS ships bash 3.2.
-shell=() python=()
+shell=()
 while IFS= read -r file; do shell+=("$file"); done < <(tracked '*.sh')
-while IFS= read -r file; do python+=("$file"); done < <(tracked 'scripts/*.py')
+
+echo "==> Python and TypeScript sources use Osprey flavors [REPO-OSPREY-FLAVORS]"
+while IFS= read -r file; do
+  case "$file" in
+    *.d.ts|*.pyi|*.pyw|*.tsx|*.mts|*.cts) echo "$file must use an Osprey source extension"; exit 1 ;;
+    *.py) marker='# osprey: flavor=python' ;;
+    *.ts) marker='// osprey: flavor=typescript' ;;
+  esac
+  grep -qxF "$marker" "$file" || { echo "$file must use an Osprey flavor"; exit 1; }
+done < <(tracked '*.py' '*.pyi' '*.pyw' '*.ts' '*.tsx' '*.mts' '*.cts')
 
 echo "==> No build output or registry copies in git [REPO-NO-ARTIFACTS]"
 bad=$(git ls-files -ci --exclude-standard; tracked '*.wasm' '*.o' '*.a' '*.so' '*.dylib' '*.dll' '*.exe' '*.ll' '*.zip' '*.gz')
@@ -28,12 +37,10 @@ for dir in src/osprey/examples/*/; do
   grep -qE "^${name}\(\) \{" scripts/test.sh || { echo "$name has no check in scripts/test.sh"; exit 1; }
   [ -n "$(tracked "$dir"'README.md' "$dir"'*/README.md')" ] || { echo "$name has no README"; exit 1; }
 done
-python3 scripts/check-links.py
+node scripts/check-links.mjs
 
-echo "==> Shell, Python, workflows"
+echo "==> Shell and workflows"
 tool shellcheck-py==0.12.0.1 shellcheck "${shell[@]}"
-tool ruff==0.17.7 ruff check "${python[@]}"
-tool ruff==0.17.7 ruff format --check "${python[@]}"
 tool actionlint-py==1.7.12.24 actionlint
 unpinned=$(grep -rnE 'uses: [^./]' .github | grep -vE '@[0-9a-f]{40} # ' || true)
 [ -z "$unpinned" ] || { echo "pin each action to a commit SHA with its version in a comment:"; echo "$unpinned"; exit 1; }

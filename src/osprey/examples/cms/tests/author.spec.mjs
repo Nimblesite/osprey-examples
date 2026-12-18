@@ -210,7 +210,7 @@ async function liveSite() {
 }
 
 async function readsLive(page) {
-  const server = await liveSite();
+  const stopSite = await liveSite();
   try {
     await page.goto(`${LIVE}/`);
     const featured = page.getByRole("region", { name: "Latest" });
@@ -232,7 +232,7 @@ async function readsLive(page) {
     await expect(page.locator(".post-head")).toContainText("1 December 2026");
     await expect(page.locator(".post-head")).toContainText("Travel");
   } finally {
-    server.kill();
+    await stopSite();
   }
 }
 
@@ -268,14 +268,14 @@ async function deleting(page) {
   await expect(page.getByText("Pick a page to edit")).toBeVisible();
   await button(page, "Publish 2").click();
   await expect(status(page, "Live")).toBeVisible();
-  const server = await liveSite();
+  const stopSite = await liveSite();
   try {
     const gone = await fetch(`${LIVE}/blog/field-notes/`);
     expect(gone.status).toBe(404);
     await page.goto(`${LIVE}/blog/`);
     await expect(page.locator(".card h3")).toHaveText(["Type on screens", "Shipping small, every day", "Colour systems that survive dark mode", "First post", "From the terminal"]);
   } finally {
-    server.kill();
+    await stopSite();
   }
 }
 

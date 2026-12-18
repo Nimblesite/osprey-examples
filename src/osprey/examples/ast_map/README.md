@@ -5,14 +5,14 @@ Osprey's AST is declared in typeDiagram at
 holds another language's AST, generated from that language's **own compiler** and then checked
 against the same compiler parsing real code. No `.td` here is written by hand.
 
-`make ast-compare` ([run.sh](run.sh)) regenerates
+`make _ast-compare` ([run.sh](run.sh)) uses CPython 3.13 or later with its development libraries, Node, .NET and Rust to regenerate
 all four and fails on any mismatch. The map reads Osprey's `ast.td` at the released tag in
 `scripts/osprey-version`; osprey's examples canary runs it against its own `ast.td` and compiler, so
 a change to Osprey's AST that this map does not account for fails there first.
 
 ## The map
 
-The larger models are too big to read side by side, so `make ast-map` builds a map of all five at
+The larger models are too big to read side by side, so `make _ast-map` builds a map of all five at
 `target/ast-map/index.html`. It starts with one bubble per language feature. Click a feature for
 its concepts and a concept for the AST nodes behind it, so only what you opened is on screen. Each
 ring shows how many lines of each AST the feature takes, and the side panels give node, line and

@@ -20,12 +20,12 @@ function posts() {
   }).sort((a, b) => b.date.localeCompare(a.date));
 }
 
-let server;
+let stopSite;
 test.beforeAll(async () => {
   buildSite(SITE, BUILT);
-  server = await serveSite(BUILT, PORT);
+  stopSite = await serveSite(BUILT, PORT);
 });
-test.afterAll(() => server?.kill());
+test.afterAll(() => stopSite?.());
 
 async function nav(page, url, current) {
   await page.goto(BASE + url);

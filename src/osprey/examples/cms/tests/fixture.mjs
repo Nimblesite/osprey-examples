@@ -3,6 +3,8 @@
 // server's lifecycle. Shared by the API session (e2e.mjs) and the browser session (editor.spec.mjs).
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { once } from "node:events";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,15 +108,31 @@ export function buildSite(folder, built) {
   execFileSync(ELEVENTY, ["--output", built], { cwd: folder, stdio: "pipe", timeout: 120_000 });
 }
 
-/** Serve the built site in `built` on `port` and resolve once it answers; kill the process to stop it. */
-export async function serveSite(built, port) {
-  const server = spawn("python3", ["-m", "http.server", String(port), "--bind", "127.0.0.1"], { cwd: built, stdio: "ignore" });
-  const deadline = Date.now() + 10_000;
-  while (await fetch(`http://127.0.0.1:${port}/`).then((reply) => reply.status, () => 0) !== 200) {
-    if (Date.now() > deadline) throw new Error(`the built site never answered on ${port}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+const contentTypes = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml" };
+
+async function siteResponse(root, request, response) {
+  try {
+    const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
+    const candidate = path.resolve(root, `.${pathname}`);
+    const inside = (file) => file === root || file.startsWith(root + path.sep);
+    if (!inside(candidate)) throw new Error("path outside site");
+    const file = await realpath((await stat(candidate)).isDirectory() ? path.join(candidate, "index.html") : candidate);
+    if (!inside(file)) throw new Error("path outside site");
+    const data = await readFile(file);
+    response.writeHead(200, { "Content-Type": contentTypes[path.extname(file)] ?? "application/octet-stream" });
+    response.end(request.method === "HEAD" ? undefined : data);
+  } catch {
+    response.writeHead(404).end();
   }
-  return server;
+}
+
+/** Serve the built site on loopback and return its async shutdown function. */
+export async function serveSite(built, port) {
+  const root = await realpath(built);
+  const server = http.createServer((request, response) => void siteResponse(root, request, response));
+  server.listen(port, "127.0.0.1");
+  await once(server, "listening");
+  return () => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
 
 /** The commit the published site (the bare remote) holds. */

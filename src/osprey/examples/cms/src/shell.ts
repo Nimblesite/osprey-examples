@@ -1,4 +1,5 @@
 // osprey: namespace=cms
+// osprey: flavor=typescript
 // osprey: module=Shell
 
 /**

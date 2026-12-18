@@ -10,7 +10,7 @@
 ## 🏗️ Workspace
 - 📍 Released Osprey only: the compiler at `scripts/osprey-version`, `@osprey/express` and `@osprey/json` from the registry (`scripts/packages/osprey.lock`), laid into gitignored folders. ❌ read or copy an osprey checkout; the AST map reads osprey's `ast.td` at the released tag
 - 🧭 Paths match osprey's (`src/osprey/examples/<name>`), so Osprey Native lays its Talon app and CMS editor beside them and osprey lays these back for the tests that read them
-- 🎯 `make help` first: `make setup`, `make lint`, `make test` (`ONLY="handlers talon"`), `make ci`, `make ast-map`
+- 🎯 Public targets are `make build`, `make test`, `make ci` and `make lint`. Use `ONLY="handlers talon"` to narrow a build or test. Maintainer targets start with `_`.
 - 🐛 A compiler or runtime bug → an issue on [osprey](https://github.com/Nimblesite/osprey/issues) with a repro. ❌ work around it silently
 - 🧾 Specs and plans: `docs/`. Cite IDs (`[EXAMPLES-SUITE]`). Language and runtime specs stay in osprey
 - 🚫📦 No build output in git ([REPO-NO-ARTIFACTS]). Media in Git LFS, without hooks: after `git push`, run `git lfs push origin <branch>`
@@ -27,10 +27,11 @@
 ## ✍️ Code
 - 🐛 Duplication and dead code are bugs ([deslop](https://deslop.live/docs/for-ai/))
 - 📏 Files < 500 LOC, functions < 20 LOC. Pure functions, immutable types
-- 🐍 Scripts are Osprey where Osprey can do the job (`# osprey: flavor=python`); shell for glue
+- 🚫 Standalone Python and TypeScript source are banned, including inline scripts. Use Osprey's Python or TypeScript flavor for those scripts ([REPO-OSPREY-FLAVORS]). Use shell for tool orchestration.
 - 📦 Minimize dependencies
 
 ## 🤝 Workflow
+- 🔒 [Repository settings](.github/repository-settings.json) record the AgentPMO GitHub settings. The default branch requires an up-to-date pull request and the `CI` check.
 - 🏷️ TMC names = repo + harness + number (`OspreyExamplesClaude1`)
 - 🚢 Only the holder of the TMC lock `branch:<name>` pushes. ❌ subagents, linked worktrees, git hooks
 - 🙅 Never commit as co-author

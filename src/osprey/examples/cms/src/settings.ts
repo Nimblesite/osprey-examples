@@ -1,4 +1,5 @@
 // osprey: namespace=cms
+// osprey: flavor=typescript
 // osprey: module=Settings
 
 /** The server's settings, read from the environment once at start. [CMS-CONFIG] */

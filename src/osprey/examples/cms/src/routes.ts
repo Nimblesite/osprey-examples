@@ -1,4 +1,5 @@
 // osprey: namespace=cms
+// osprey: flavor=typescript
 // osprey: module=Routes
 
 /** The handlers behind each route of the CMS. [CMS-API] */

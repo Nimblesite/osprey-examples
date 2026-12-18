@@ -1,4 +1,5 @@
 // osprey: namespace=cms
+// osprey: flavor=typescript
 /** The Git CMS server: read the configuration, then serve the editor and its API. [CMS] */
 import { serve } from "./app.ts";
 import { loadConfig } from "./settings.ts";

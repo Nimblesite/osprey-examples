@@ -1,4 +1,5 @@
 // osprey: namespace=cms
+// osprey: flavor=typescript
 // osprey: module=Replies
 
 /** The JSON encoders and reply shapes of the API; JSON stays at this edge. [CMS-API] */
