@@ -9,20 +9,16 @@ namespace todo;
 
 
 /// Two seeded lists, ids 1 and 2: `withStore` starts `nextList` at 3.
-fn authzTwoLists() = [TodoHarness::seedList(1, "Shopping", "#78909C"), TodoHarness::seedList(2, "Banking", "#AB47BC")]
+fn authzTwoLists() = TodoHarness::pairLists().lists
 
 /// One seeded list, id 1: `nextList` starts at 2.
-fn authzOneList() = [TodoHarness::seedList(1, "Solo", "#4CAF50")]
+fn authzOneList() = TodoHarness::solo().lists
 
 /// Five seeded lists, ids 1-5: purge must answer 5.
-fn authzFiveLists() = mapList(range(1, 6) |> toList, fn(id) =>
-    TodoHarness::seedList(id, "City${toString(id)}", "#4CAF50"))
+fn authzFiveLists() = TodoHarness::cities(5).lists
 
 /// Three seeded items, ids 1-3 (Milk, Bread in list 1; Tax in list 2): `nextItem` starts at 4.
-fn authzThreeItems() = [
-    TodoHarness::seedItem(1, 1, "Milk", false), TodoHarness::seedItem(2, 1, "Bread", false),
-    TodoHarness::seedItem(3, 2, "Tax", false)
-]
+fn authzThreeItems() = TodoHarness::pair().items
 
 /// Seven items in list 1, titled A-G so title order is id order.
 fn authzSevenItems() = mapList(["A", "B", "C", "D", "E", "F", "G"], fn(title) =>
@@ -85,13 +81,8 @@ fn authzTitlesOf(lists) = mapList(lists, fn(list) => list.title)
 fn authzDetail(id, priority) = itemDetail(id, 2, priority, "call first")
 
 /// Reply and fault literals the branch answers must equal.
-fn createdId(id) = Success { value: CreatedId { value: id } }
-fn updatedOk() = Success { value: Updated }
-fn faults(problems) = Error { message: ValidationFault { problems: problems } }
-fn missingRow(kind, id) = Error { message: NotFound { kind: kind, id: id } }
-fn purgedCount(count) = Success { value: Purged { count: count } }
 fn authzDenied(why) = Error { message: Forbidden { why: why } }
-fn authzUnauthorized() = Error { message: Unauthorized }
+fn authzUnauthorized() = unauthorizedReply
 
 /// True when the run published no event.
 fn noEvents(run) = length(run.events) == 0
@@ -101,7 +92,7 @@ fn authzListsKept(run) = structuralEquals(run.lists, authzTwoLists())
 fn authzItemsKept(run) = structuralEquals(run.items, authzThreeItems())
 
 /// The run came back with three branch answers.
-fn answeredThree(run) = length(run.answers) == 3
+fn answeredThree(run) = length(run.settled) == 3
 
 fn isSuccess(outcome) = match outcome {
     Success { value: _ } => true
@@ -110,7 +101,7 @@ fn isSuccess(outcome) = match outcome {
 
 fn allThreeSucceeded(answers) = length(answers) == 3 && listLength(filterList(answers, isSuccess)) == 3
 
-fn answerAt(answers, at) = listGet(answers, at) ?: Error { message: NotFound { kind: "branch", id: at } }
+fn answerAt(answers, at) = listGet(answers, at) ?: missingRow("branch", at)
 
 fn sameAuthorizedViews(answers) = match answerAt(answers, 1) {
     Success { value: mine } => match answerAt(answers, 2) {
@@ -127,17 +118,26 @@ fn unauthorizedThenSameViews(answers) = match answerAt(answers, 0) {
 
 /// One `WhoMayRun` probe from one named start principal.
 fn authzProbed(principal, seedLists, seedItems, request) =
-    TodoHarness::probed(principal, seedLists, seedItems, WhoMayRun { request: request })
+    TodoHarness::probed(principal, TodoHarness::seeded(seedLists, seedItems), WhoMayRun { request: request })
 fn authzAsAnonymous(seedLists, seedItems, request) = authzProbed(TodoHarness::anonymous(), seedLists, seedItems, request)
 fn authzAsUser(seedLists, seedItems, request) = authzProbed(TodoHarness::user(), seedLists, seedItems, request)
 fn authzAsAdmin(seedLists, seedItems, request) = authzProbed(TodoHarness::admin(), seedLists, seedItems, request)
 
+fn authzAcrossPair(principal, request) =
+    TodoHarness::probed(principal, TodoHarness::pair(), WhoMayRun { request: request })
+
+fn authzAsserting(seeds, principal, request, answer) = {
+    let report = TodoHarness::probed(principal, seeds, WhoMayRun { request: request })
+    expect(report.settled, authzAllBranches(answer))
+    report
+}
+
 /// The GetTodos what-if over the standard seeds: the anonymous branch is
 /// refused, and both signed-in branches read the identical view.
 fn authzReadsTodos() = {
-    let reads = authzAsAnonymous(authzTwoLists(), authzThreeItems(), GetTodos)
+    let reads = authzAcrossPair(TodoHarness::anonymous(), GetTodos)
     let view = authzGetTodosView(authzTwoLists(), authzThreeItems())
-    expect(reads.answers, [authzUnauthorized(), Success { value: view }, Success { value: view }])
+    expect(reads.settled, [authzUnauthorized(), Success { value: view }, Success { value: view }])
     { reads: reads, view: view }
 }
 
@@ -181,7 +181,7 @@ fn authzAnswerText(outcome) = match outcome {
 }
 
 /// A report's three branch answers, as texts.
-fn authzBranchTexts(report) = mapList(report.answers, authzAnswerText)
+fn authzBranchTexts(report) = mapList(report.settled, authzAnswerText)
 
 /// Every report answers its three branches identically, whatever principal
 /// started the run: the start principal is inert because `whoMayRun` handles
@@ -211,9 +211,11 @@ module WhatIfAuthzCases {
         let solo = authzAsUser(authzOneList(), [], newList("Travel", "#5C6BC0"))
         let pair = authzAsAdmin(authzTwoLists(), [], newList("Travel", "#5C6BC0"))
         // nextListId = length(seedLists)+1 in every branch: the id follows the seeds, never a branch counter.
-        expect(bare.answers, authzAllBranches(createdId(1)))
-        expect(solo.answers, authzAllBranches(createdId(2)))
-        expect(pair.answers, authzAllBranches(createdId(3)))
+        TodoHarness::settledAs([
+            settledReply(bare, authzAllBranches(createdId(1))),
+            settledReply(solo, authzAllBranches(createdId(2))),
+            settledReply(pair, authzAllBranches(createdId(3)))
+        ])
         // Auth.who is dispatch's first perform: 3 branches x 2 readings + the report's own = 7 [EXAMPLE-CLEANARCH-INV-ONESHOT].
         checkAll("three runs per store shape; no branch's list survives [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([bare, solo, pair]),
@@ -224,7 +226,7 @@ module WhatIfAuthzCases {
         ])
         let blank = authzAsAdmin(authzOneList(), [], newList("Travel", ""))
         // A blank colour is no access concern: the branch still answers the same new id.
-        expect(blank.answers, authzAllBranches(createdId(2)))
+        expect(blank.settled, authzAllBranches(createdId(2)))
         checkAll("the blank-colour branch is undone like the rest", [
             blank.readings == 7, noEvents(blank),
             structuralEquals(authzTitlesOf(blank.lists), ["Solo"])
@@ -239,21 +241,16 @@ module WhatIfAuthzCases {
     /// typed NotFound fault in every branch, and validation runs before the
     /// lookup, so a broken title refuses before the id is ever read.
     export fn whoMayUpdateListCase() = {
-        let rename = authzAsAnonymous(authzTwoLists(), [], editList(2, "Budget", "#4CAF50"))
-        let blank = authzAsAdmin(authzTwoLists(), [], editList(1, "Shopping", ""))
-        let dup = authzAsUser(authzTwoLists(), [], editList(2, "Shopping", ""))
-        let missing = authzAsAdmin(authzTwoLists(), [], editList(99, "Budget", "#4CAF50"))
-        let invalid = authzAsAnonymous(authzTwoLists(), [], editList(99, "", ""))
-        let dupFault = faults(["'Title' must be unique."])
-        let noList = missingRow("TodoList", 99)
-        let emptyTitle = faults(["'Title' must not be empty."])
+        let seeds = TodoHarness::pairLists()
+        let guest = TodoHarness::anonymous()
+        let admin = TodoHarness::admin()
         // rename: fresh title, supported colour; blank: the list's own colour stays; dup: list 1 already holds
         // "Shopping"; missing: valid data, absent id; invalid: empty title collected before the lookup.
-        expect(rename.answers, authzAllBranches(updatedOk()))
-        expect(blank.answers, authzAllBranches(updatedOk()))
-        expect(dup.answers, authzAllBranches(dupFault))
-        expect(missing.answers, authzAllBranches(noList))
-        expect(invalid.answers, authzAllBranches(emptyTitle))
+        let rename = authzAsserting(seeds, guest, editList(2, "Budget", "#4CAF50"), updatedOk())
+        let blank = authzAsserting(seeds, admin, editList(1, "Shopping", ""), updatedOk())
+        let dup = authzAsserting(seeds, TodoHarness::user(), editList(2, "Shopping", ""), uniqueTitleError())
+        let missing = authzAsserting(seeds, admin, editList(99, "Budget", "#4CAF50"), missingRow("TodoList", 99))
+        let invalid = authzAsserting(seeds, guest, editList(99, "", ""), emptyTitleFault())
         checkAll("five shapes x three branches: full re-run, no write and no event survives [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([rename, blank, dup, missing, invalid]),
             answeredThree(missing),
@@ -268,16 +265,13 @@ module WhatIfAuthzCases {
     /// store) answers the typed NotFound fault, and each branch's cascade drop
     /// is undone.
     export fn whoMayDeleteListCase() = {
-        let drop = authzAsAnonymous(authzTwoLists(), authzThreeItems(), dropList(1))
-        let keep = authzAsUser(authzTwoLists(), authzThreeItems(), dropList(2))
-        let missing = authzAsAdmin(authzTwoLists(), authzThreeItems(), dropList(99))
-        let bare = authzAsAnonymous([], [], dropList(1))
-        let noList = missingRow("TodoList", 99)
         // Existing ids answer Updated in all branches; id 99 and an empty store answer NotFound with kind and id asked.
-        expect(drop.answers, authzAllBranches(updatedOk()))
-        expect(keep.answers, authzAllBranches(updatedOk()))
-        expect(missing.answers, authzAllBranches(noList))
-        expect(bare.answers, authzAllBranches(missingRow("TodoList", 1)))
+        let seeds = TodoHarness::pair()
+        let guest = TodoHarness::anonymous()
+        let drop = authzAsserting(seeds, guest, dropList(1), updatedOk())
+        let keep = authzAsserting(seeds, TodoHarness::user(), dropList(2), updatedOk())
+        let missing = authzAsserting(seeds, TodoHarness::admin(), dropList(99), missingRow("TodoList", 99))
+        let bare = authzAsserting(TodoHarness::empty(), guest, dropList(1), missingRow("TodoList", 1))
         checkAll("four shapes x three branches: rows equal the seeds, events empty [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([drop, keep, missing, bare]),
             answeredThree(keep), answeredThree(bare),
@@ -300,7 +294,7 @@ module WhatIfAuthzCases {
         let bare = authzAsAdmin([], [], GetTodos)
         let bareView = authzGetTodosView([], [])
         // An empty store answers the same lookups with no lists.
-        expect(bare.answers, [authzUnauthorized(), Success { value: bareView }, Success { value: bareView }])
+        expect(bare.settled, [authzUnauthorized(), Success { value: bareView }, Success { value: bareView }])
         checkAll("two shapes x three branches; the view is title-sorted with nested items", [
             authzReadsEveryBranch([reads, bare]),
             answeredThree(reads), length(reads.items) == 3, answeredThree(bare),
@@ -309,8 +303,8 @@ module WhatIfAuthzCases {
             authzItemsKept(reads),
             structuralEquals(bare.lists, []), structuralEquals(bare.items, []),
             noEvents(reads), noEvents(bare),
-            sameAuthorizedViews(reads.answers),
-            sameAuthorizedViews(bare.answers),
+            sameAuthorizedViews(reads.settled),
+            sameAuthorizedViews(bare.settled),
             structuralEquals(authzViewSizes(view), [2, 4, 7]),
             structuralEquals(authzViewSizes(bareView), [0, 4, 7]),
             structuralEquals(authzTitlesOf(authzViewLists(view)), ["Banking", "Shopping"]),
@@ -325,17 +319,19 @@ module WhatIfAuthzCases {
     /// parent list answers the new id; an empty title collects its one
     /// problem; every branch's row is undone.
     export fn whoMayCreateItemCase() = {
-        let fresh = authzAsAnonymous(authzTwoLists(), authzThreeItems(), newItem(1, "Dentist"))
+        let fresh = authzAcrossPair(TodoHarness::anonymous(), newItem(1, "Dentist"))
         let bare = authzAsUser([], [], newItem(1, "First"))
-        let orphan = authzAsAdmin(authzTwoLists(), authzThreeItems(), newItem(99, "Dentist"))
-        let empty = authzAsAnonymous(authzTwoLists(), authzThreeItems(), newItem(1, ""))
-        let noTitle = faults(["'Title' must not be empty."])
+        let orphan = authzAcrossPair(TodoHarness::admin(), newItem(99, "Dentist"))
+        let empty = authzAcrossPair(TodoHarness::anonymous(), newItem(1, ""))
+        let noTitle = emptyTitleFault()
         // nextItemId = length(seedItems)+1 per branch (4 with three items, 1 bare); the parent listId is never
         // checked; an empty title collects exactly the empty-title problem.
-        expect(fresh.answers, authzAllBranches(createdId(4)))
-        expect(bare.answers, authzAllBranches(createdId(1)))
-        expect(orphan.answers, authzAllBranches(createdId(4)))
-        expect(empty.answers, authzAllBranches(noTitle))
+        TodoHarness::settledAs([
+            settledReply(fresh, authzAllBranches(createdId(4))),
+            settledReply(bare, authzAllBranches(createdId(1))),
+            settledReply(orphan, authzAllBranches(createdId(4))),
+            settledReply(empty, authzAllBranches(noTitle))
+        ])
         checkAll("four shapes x three branches: same id per branch, no row kept [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([fresh, bare, orphan, empty]),
             answeredThree(bare), answeredThree(empty),
@@ -352,21 +348,23 @@ module WhatIfAuthzCases {
     /// event a false->true flip raises is undone with the branch, so `events`
     /// stays empty, and a missing item answers the typed NotFound fault.
     export fn whoMayCompleteItemCase() = {
-        let flip = authzAsAnonymous(authzTwoLists(), authzThreeItems(), editItem(1, "Milk", true))
+        let flip = authzAcrossPair(TodoHarness::anonymous(), editItem(1, "Milk", true))
         let doneSeeds = [TodoHarness::seedItem(1, 1, "Milk", true)]
         let doneList = [TodoHarness::seedList(1, "Shopping", "#78909C")]
         let again = authzAsUser(doneList, doneSeeds, editItem(1, "Milk", true))
         let down = authzAsAdmin(doneList, doneSeeds, editItem(1, "Milk", false))
-        let idle = authzAsAnonymous(authzTwoLists(), authzThreeItems(), editItem(3, "Tax", false))
-        let missing = authzAsUser(authzTwoLists(), authzThreeItems(), editItem(99, "Milk", true))
+        let idle = authzAcrossPair(TodoHarness::anonymous(), editItem(3, "Tax", false))
+        let missing = authzAcrossPair(TodoHarness::user(), editItem(99, "Milk", true))
         let noItem = missingRow("TodoItem", 99)
         // false->true, true->true and true->false all answer Updated (only the flip up raises, and it is
         // rewound); false on an already-open item answers Updated; a missing id answers NotFound TodoItem 99.
-        expect(flip.answers, authzAllBranches(updatedOk()))
-        expect(again.answers, authzAllBranches(updatedOk()))
-        expect(down.answers, authzAllBranches(updatedOk()))
-        expect(idle.answers, authzAllBranches(updatedOk()))
-        expect(missing.answers, authzAllBranches(noItem))
+        TodoHarness::settledAs([
+            settledReply(flip, authzAllBranches(updatedOk())),
+            settledReply(again, authzAllBranches(updatedOk())),
+            settledReply(down, authzAllBranches(updatedOk())),
+            settledReply(idle, authzAllBranches(updatedOk())),
+            settledReply(missing, authzAllBranches(noItem))
+        ])
         checkAll("six shapes x three branches: events empty and rows restored every time [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([flip, again, down, idle, missing]),
             answeredThree(missing),
@@ -384,9 +382,9 @@ module WhatIfAuthzCases {
     /// prove the answers, readings, rows and events.
     export fn whoMayUpdateItemDetailCase() = {
         forEachList([0, 1, 2, 3, 4, -1], fn(level) => {
-            let probe = authzAsAnonymous(authzTwoLists(), authzThreeItems(), authzDetail(1, level))
+            let probe = authzAcrossPair(TodoHarness::anonymous(), authzDetail(1, level))
             // No rule and no validator on detail: all three branches answer Updated whatever the wire number.
-            expect(probe.answers, authzAllBranches(updatedOk()))
+            expect(probe.settled, authzAllBranches(updatedOk()))
             checkAll("priority ${toString(level)}: full re-run per branch, row and event undone [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
                 answeredThree(probe),
                 probe.readings == 7,
@@ -395,9 +393,9 @@ module WhatIfAuthzCases {
                 noEvents(probe)
             ])
         })
-        let missing = authzAsAdmin(authzTwoLists(), authzThreeItems(), authzDetail(99, 2))
+        let missing = authzAcrossPair(TodoHarness::admin(), authzDetail(99, 2))
         // authorize and validate both pass for detail, so the lookup runs and NotFound names kind and id.
-        expect(missing.answers, authzAllBranches(missingRow("TodoItem", 99)))
+        expect(missing.settled, authzAllBranches(missingRow("TodoItem", 99)))
         checkAll("the missing item refuses in all three branches [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             missing.readings == 7, answeredThree(missing),
             authzItemsKept(missing),
@@ -409,14 +407,11 @@ module WhatIfAuthzCases {
     /// rule; every branch answers Updated or the typed NotFound fault, and the
     /// removal is undone, leaving exactly the seed rows.
     export fn whoMayDeleteItemCase() = {
-        let drop = authzAsAnonymous(authzTwoLists(), authzThreeItems(), dropItem(2))
-        let missing = authzAsUser(authzTwoLists(), authzThreeItems(), dropItem(99))
-        let bare = authzAsAdmin([], [], dropItem(1))
-        let noItem = missingRow("TodoItem", 99)
         // Item 2 exists, id 99 and an empty store do not: Updated or NotFound { kind: "TodoItem", id } per branch.
-        expect(drop.answers, authzAllBranches(updatedOk()))
-        expect(missing.answers, authzAllBranches(noItem))
-        expect(bare.answers, authzAllBranches(missingRow("TodoItem", 1)))
+        let seeds = TodoHarness::pair()
+        let drop = authzAsserting(seeds, TodoHarness::anonymous(), dropItem(2), updatedOk())
+        let missing = authzAsserting(seeds, TodoHarness::user(), dropItem(99), missingRow("TodoItem", 99))
+        let bare = authzAsserting(TodoHarness::empty(), TodoHarness::admin(), dropItem(1), missingRow("TodoItem", 1))
         checkAll("three shapes x three branches: rows equal the seeds, events empty [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([drop, missing, bare]),
             answeredThree(drop), answeredThree(bare), answeredThree(missing),

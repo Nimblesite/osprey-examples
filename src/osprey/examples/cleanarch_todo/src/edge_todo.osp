@@ -23,46 +23,67 @@ module EdgeTodo {
         }
     }
 
-    /// The route table of both endpoint groups. A PUT or PATCH by id is a 400
-    /// unless the url id is the payload id: `if (id != command.Id) return BadRequest()`.
     fn routed(route, query, doc) = match route {
-        ["GET", "api", "TodoLists"] => routeTo(GetTodos, 200, "")
-        ["POST", "api", "TodoLists"] => routeTo(CreateList {
-            list: NewList { title: Doc::text(doc, "title"), colour: Doc::text(doc, "colour") }
-        }, 201, "/api/TodoLists")
-        [_, "api", "TodoLists", "purge"] => routeTo(PurgeTodoLists, 200, "")
-        ["PUT", "api", "TodoLists", id] => byId(id, payloadId(doc), fn(number) => UpdateList { edit: ListEdit {
-            id: number,
-            title: Doc::text(doc, "title"),
-            colour: Doc::text(doc, "colour")
-        } })
-        ["DELETE", "api", "TodoLists", id] => byId(id, fn(_number) => true, fn(number) => DeleteList { id: number })
-        ["GET", "api", "TodoItems"] => routeTo(ItemsWithPagination {
-            query: ItemQuery {
-                listId: asked(query, "listId", 0),
-                pageNumber: asked(query, "pageNumber", 1),
-                pageSize: asked(query, "pageSize", 10)
-            }
-        }, 200, "")
-        ["POST", "api", "TodoItems"] => routeTo(CreateItem {
-            item: NewItem { listId: Doc::number(doc, "listId"), title: Doc::text(doc, "title") }
-        }, 201, "/api/TodoItems")
-        ["PUT", "api", "TodoItems", id] => byId(id, payloadId(doc), fn(number) => UpdateItem { edit: ItemEdit {
-            id: number,
-            title: Doc::text(doc, "title"),
-            done: Doc::flag(doc, "done")
-        } })
-        ["PATCH", "api", "TodoItems", "UpdateDetail", id] => byId(id, payloadId(doc), fn(number) => UpdateItemDetail {
-            detail: ItemDetail {
-                id: number,
-                listId: Doc::number(doc, "listId"),
-                priority: Doc::number(doc, "priority"),
-                note: Doc::text(doc, "note")
-            }
-        })
-        ["DELETE", "api", "TodoItems", id] => byId(id, fn(_number) => true, fn(number) => DeleteItem { id: number })
-        [_, "api", "TodoLists" | "TodoItems"] => Refuse { status: 405, why: "method not allowed" }
-        _ => Refuse { status: 404, why: "no such route" }
+        [verb, "api", "TodoLists", ...tail] => group("TodoLists", listConcat([verb], tail), query, doc)
+        [verb, "api", "TodoItems", ...tail] => group("TodoItems", listConcat([verb], tail), query, doc)
+        _ => missingRoute()
+    }
+
+    /// The shared HTTP shape of the two endpoint groups.
+    fn group(section, route, query, doc) = match route {
+        ["GET"] => routeTo(readGroup(section, query), 200, "")
+        ["POST"] => routeTo(createGroup(section, doc), 201, "/api/" + section)
+        ["PUT", id] => byId(id, payloadId(doc), fn(number) => editGroup(section, number, doc))
+        ["DELETE", id] => byId(id, fn(_number) => true, fn(number) => deleteGroup(section, number))
+        ["PATCH", "UpdateDetail", id] => match section {
+            "TodoItems" => byId(id, payloadId(doc), fn(number) => detail(doc, number))
+            _ => missingRoute()
+        }
+        [_, "purge"] => match section {
+            "TodoLists" => routeTo(PurgeTodoLists, 200, "")
+            _ => missingRoute()
+        }
+        [_] => Refuse { status: 405, why: "method not allowed" }
+        _ => missingRoute()
+    }
+
+    fn missingRoute() = Refuse { status: 404, why: "no such route" }
+
+    fn readGroup(section, query) = match section {
+        "TodoLists" => GetTodos
+        _ => ItemsWithPagination { query: ItemQuery {
+            listId: asked(query, "listId", 0),
+            pageNumber: asked(query, "pageNumber", 1),
+            pageSize: asked(query, "pageSize", 10)
+        } }
+    }
+
+    fn createGroup(section, doc) = {
+        let title = Doc::text(doc, "title")
+        match section {
+            "TodoLists" => CreateList { list: NewList { title: title, colour: Doc::text(doc, "colour") } }
+            _ => CreateItem { item: NewItem { listId: Doc::number(doc, "listId"), title: title } }
+        }
+    }
+
+    fn editGroup(section, id, doc) = {
+        let title = Doc::text(doc, "title")
+        match section {
+            "TodoLists" => UpdateList { edit: ListEdit { id: id, title: title, colour: Doc::text(doc, "colour") } }
+            _ => UpdateItem { edit: ItemEdit { id: id, title: title, done: Doc::flag(doc, "done") } }
+        }
+    }
+
+    fn detail(doc, id) = UpdateItemDetail { detail: ItemDetail {
+        id: id,
+        listId: Doc::number(doc, "listId"),
+        priority: Doc::number(doc, "priority"),
+        note: Doc::text(doc, "note")
+    } }
+
+    fn deleteGroup(section, id) = match section {
+        "TodoLists" => DeleteList { id: id }
+        _ => DeleteItem { id: id }
     }
 
     fn routeTo(request, status, location) = Ask { request: request, status: status, location: location }

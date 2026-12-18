@@ -55,11 +55,11 @@ module WhatIfCases {
     /// anonymous party, a user and the administrator. Each branch answers for
     /// its own principal, and the administrator's purge is undone.
     export fn whoMayPurgeCase() = {
-        let probe = TodoHarness::probed(TodoHarness::anonymous(), authzTwoLists(), authzThreeItems(), WhoMayRun { request: PurgeTodoLists })
-        expect(probe.answers, [
-            Error { message: Unauthorized },
-            Error { message: Forbidden { why: "not in role" } },
-            Success { value: Purged { count: 2 } }
+        let probe = TodoHarness::probed(TodoHarness::anonymous(), TodoHarness::seeded(authzTwoLists(), authzThreeItems()), WhoMayRun { request: PurgeTodoLists })
+        expect(probe.settled, [
+            unauthorizedReply,
+            forbidden("not in role"),
+            purgedCount(2)
         ])
         checkAll("three cases; the purge that ran is rolled back", [
             probe.readings == 7,
@@ -73,26 +73,26 @@ module WhatIfCases {
     /// succeed get the same id, because each starts from the same store, and
     /// a completion event raised in an abandoned branch is never published.
     export fn whoMayRunCommandsCase() = {
-        let reads = TodoHarness::probed(TodoHarness::admin(), authzTwoLists(), authzThreeItems(), WhoMayRun { request: GetTodos })
+        let reads = TodoHarness::probed(TodoHarness::admin(), TodoHarness::seeded(authzTwoLists(), authzThreeItems()), WhoMayRun { request: GetTodos })
         checkAll("the query is refused anonymously and identical for both signed-in parties", [
-            unauthorizedThenSameViews(reads.answers),
+            unauthorizedThenSameViews(reads.settled),
             reads.readings == 7
         ])
-        let creates = TodoHarness::probed(TodoHarness::anonymous(), authzTwoLists(), [], WhoMayRun { request: newList("Travel", "") })
-        expect(creates.answers, [
-            Success { value: CreatedId { value: 3 } },
-            Success { value: CreatedId { value: 3 } },
-            Success { value: CreatedId { value: 3 } }
+        let creates = TodoHarness::probed(TodoHarness::anonymous(), TodoHarness::listsOnly(authzTwoLists()), WhoMayRun { request: newList("Travel", "") })
+        expect(creates.settled, [
+            createdId(3),
+            createdId(3),
+            createdId(3)
         ])
         checkAll("every branch created list 3 and none of them is left behind", [
             structuralEquals(titlesOf(creates.lists), seededTitles),
             creates.readings == 7
         ])
-        let completes = TodoHarness::probed(TodoHarness::anonymous(), authzTwoLists(), authzThreeItems(), WhoMayRun { request: editItem(1, "Milk", true) })
-        expect(completes.answers, [
-            Success { value: Updated },
-            Success { value: Updated },
-            Success { value: Updated }
+        let completes = TodoHarness::probed(TodoHarness::anonymous(), TodoHarness::seeded(authzTwoLists(), authzThreeItems()), WhoMayRun { request: editItem(1, "Milk", true) })
+        expect(completes.settled, [
+            updatedOk(),
+            updatedOk(),
+            updatedOk()
         ])
         checkAll("three completions ran and none published or persisted", [
             length(completes.events) == 0,
@@ -105,26 +105,26 @@ module WhatIfCases {
     /// once per candidate fix. Every run still collects all of its own
     /// failures; two readings per run.
     export fn whichFixesWorkCase() = {
-        let hopeless = TodoHarness::probed(TodoHarness::admin(), authzTwoLists(), [], WhichFixesWork { request: newList(retryWide(201), "#HotPink") })
-        expect(hopeless.answers, [
+        let hopeless = TodoHarness::probed(TodoHarness::admin(), TodoHarness::listsOnly(authzTwoLists()), WhichFixesWork { request: newList(retryWide(201), "#HotPink") })
+        expect(hopeless.settled, [
             Error { message: tooLongAndHotPink },
             Error { message: tooLongAndHotPink },
             Error { message: ValidationFault { problems: [hotPinkUnsupported] } },
             Error { message: titleTooLong }
         ])
-        let fixable = TodoHarness::probed(TodoHarness::admin(), authzTwoLists(), [], WhichFixesWork { request: newList(retryWide(201), "#AB47BC") })
-        expect(fixable.answers, [
+        let fixable = TodoHarness::probed(TodoHarness::admin(), TodoHarness::listsOnly(authzTwoLists()), WhichFixesWork { request: newList(retryWide(201), "#AB47BC") })
+        expect(fixable.settled, [
             Error { message: titleTooLong },
             Error { message: titleTooLong },
-            Success { value: CreatedId { value: 3 } },
+            createdId(3),
             Error { message: titleTooLong }
         ])
-        let padded = TodoHarness::probed(TodoHarness::admin(), authzTwoLists(), [], WhichFixesWork { request: newList("  Shopping  ", "") })
-        expect(padded.answers, [
-            Success { value: CreatedId { value: 3 } },
+        let padded = TodoHarness::probed(TodoHarness::admin(), TodoHarness::listsOnly(authzTwoLists()), WhichFixesWork { request: newList("  Shopping  ", "") })
+        expect(padded.settled, [
+            createdId(3),
             Error { message: ValidationFault { problems: ["'Title' must be unique."] } },
-            Success { value: CreatedId { value: 3 } },
-            Success { value: CreatedId { value: 3 } }
+            createdId(3),
+            createdId(3)
         ])
         checkAll("four runs each, and no run's list is kept", [
             hopeless.readings == 9,
@@ -140,18 +140,18 @@ module WhatIfCases {
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: one query, run with
     /// four page shapes.
     export fn pagePlanCase() = {
-        let plan = TodoHarness::probed(TodoHarness::admin(), authzTwoLists(), authzSevenItems(), PagePlan { listId: 1 })
-        expect(plan.answers, [
+        let plan = TodoHarness::probed(TodoHarness::admin(), TodoHarness::seeded(authzTwoLists(), authzSevenItems()), PagePlan { listId: 1 })
+        expect(plan.settled, [
             pageOfTitles(authzTitlesUpTo("E"), false, true),
             pageOfTitles(["F", "G"], true, false),
             pageOfTitles(sevenTitles, false, false),
             pageOfTitles(sevenTitles, false, false)
         ])
-        let empty = TodoHarness::probed(TodoHarness::admin(), authzTwoLists(), authzSevenItems(), PagePlan { listId: 2 })
+        let empty = TodoHarness::probed(TodoHarness::admin(), TodoHarness::seeded(authzTwoLists(), authzSevenItems()), PagePlan { listId: 2 })
         checkAll("four cases of one query; an empty list plans four empty pages", [
             plan.readings == 9,
             length(TodoProbe::shapes()) == 4,
-            length(empty.answers) == 4,
+            length(empty.settled) == 4,
             empty.readings == 9,
             length(plan.items) == 7
         ])
@@ -162,12 +162,14 @@ module WhatIfCases {
     /// attempt's write is gone and the retried write lands exactly once.
     export fn retryAfterConflictCase() = {
         let ask = newList("Mine", "")
-        let calm = TodoHarness::contested([], [], [], ask)
-        let once = TodoHarness::contested(["Rival"], [], [], ask)
-        let twice = TodoHarness::contested(["Rival", "Other"], [], [], ask)
-        expect(calm.settled, Success { value: CreatedId { value: 1 } })
-        expect(once.settled, Success { value: CreatedId { value: 2 } })
-        expect(twice.settled, Success { value: CreatedId { value: 3 } })
+        let calm = TodoHarness::contested([], TodoHarness::empty(), ask)
+        let once = TodoHarness::contested(["Rival"], TodoHarness::empty(), ask)
+        let twice = TodoHarness::contested(["Rival", "Other"], TodoHarness::empty(), ask)
+        TodoHarness::settledAs([
+            settledId(calm, 1),
+            settledId(once, 2),
+            settledId(twice, 3)
+        ])
         checkAll("one, two and three attempts; each lost write and its id rolled back", [
             structuralEquals(titlesOf(calm.lists), ["Mine"]),
             structuralEquals(titlesOf(once.lists), ["Rival", "Mine"]),
@@ -181,7 +183,7 @@ module WhatIfCases {
     /// Three rivals beat all three attempts: the conflict names the third,
     /// and nothing of the request is stored.
     export fn retryGivesUpCase() = {
-        let lost = TodoHarness::contested(namedRivals, [], [], newList("Mine", ""))
+        let lost = TodoHarness::contested(namedRivals, TodoHarness::empty(), newList("Mine", ""))
         checkAll("the third attempt's conflict is the answer and no write survives", [
             contains(conflictWhy(lost.settled), "attempt 3:"),
             contains(conflictWhy(lost.settled), "store changed under transaction"),
@@ -196,9 +198,9 @@ module WhatIfCases {
         let ask = editItem(1, "Milk", true)
         let seeds = [TodoHarness::seedItem(1, 1, "Milk", false)]
         let lists = [TodoHarness::seedList(1, "Shopping", "#78909C")]
-        let retried = TodoHarness::contested(["Rival"], lists, seeds, ask)
-        let lost = TodoHarness::contested(namedRivals, lists, seeds, ask)
-        expect(retried.settled, Success { value: Updated })
+        let retried = TodoHarness::contested(["Rival"], TodoHarness::seeded(lists, seeds), ask)
+        let lost = TodoHarness::contested(namedRivals, TodoHarness::seeded(lists, seeds), ask)
+        expect(retried.settled, updatedOk())
         expect(retried.events, [TodoItemCompleted { itemId: 1, listId: 1, title: "Milk" }])
         expect(retried.items, [TodoHarness::seedItem(1, 1, "Milk", true)])
         checkAll("three lost attempts publish nothing and leave the item as it was", [
