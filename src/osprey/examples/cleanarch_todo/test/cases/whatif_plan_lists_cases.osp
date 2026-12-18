@@ -18,8 +18,8 @@ fn wideBoundary(count, last, hasNext, colour) = {
     let seeds = planWideSeeds(1, count)
     let plan = planOneList("Wide", colour, seeds)
     let answers = plan.settled
-    checkPlan(plan, [planWidePage(count, 1, 5, count, false, true), planWidePage(count, 6, 10, count, true, true),
-        planWidePage(count, 1, 10, count, false, true), planWidePage(count, 1, last, count, false, hasNext)],
+    checkPlan(plan, planReplies([planWideRows(count, 1, 5), planWideRows(count, 6, 10),
+        planWideRows(count, 1, 10), planWideRows(count, 1, last)], count, [true, true, true, hasNext]),
             "widest-first seeds are untouched and the four pages keep title order", count, [5, 5, 10, last], [true, true, true, hasNext], [
                 length(plan.items) == count,
                 structuralEquals(plan.items, seeds),
@@ -56,11 +56,11 @@ module WhatIfPlanListsCases {
         let a = [itemView(1, "a1", false), itemView(3, "a2", false), itemView(2, "a3", true), itemView(4, "a4", false)]
         let b = [itemView(2, "b1", false), itemView(1, "b2", false), itemView(4, "b3", false), itemView(3, "b4", true), itemView(5, "b5", false)]
         let c5 = [itemView(2, "c1", false), itemView(3, "c2", false), itemView(1, "c3", false), itemView(5, "c4", false), itemView(6, "c5", false)]
-        let c = listAppend(c5, itemView(4, "c6", true))
+        let c6 = [itemView(4, "c6", true)]
         TodoHarness::settledAs([
             { run: one, reply: planWhole(a, 4) },
             { run: two, reply: planWhole(b, 5) },
-            { run: three, reply: [pageReply(c5, 6, false, true), pageReply([itemView(4, "c6", true)], 6, true, false), pageReply(c, 6, false, false), pageReply(c, 6, false, false)] }
+            { run: three, reply: planSplit(c5, c6, 6) }
         ])
         TodoHarness::holds("three asks, one list each; every ask sees the same untouched store", listConcat(planVitals([one, two, three]), [
             length(seeds) == 15,
@@ -105,18 +105,11 @@ module WhatIfPlanListsCases {
         let plan = probePage(TodoHarness::anonymous(), store, 1)
         let rows = [itemView(2, "p1", false), itemView(4, "p2", true), itemView(3, "p3", false), itemView(1, "p4", false)]
         // sorted p1(2),p2(4 done),p3(3),p4(1); N=4: (2,5) empty with hasPrevious true, all hasNext false
-        checkPlan(plan, planWhole(rows, 4),
-            "no sign-in needed to plan pages; four answers, store untouched", 4, [4, 0, 4, 4], [false, false, false, false], [
-                planTitlesAre(plan, 0, anonymousTitles),
-                planTitlesAre(plan, 1, []),
-                planTitlesAre(plan, 2, anonymousTitles),
-                planTitlesAre(plan, 3, anonymousTitles),
-                planIdsAre(plan, 0, [2, 4, 3, 1]),
-                planIdsAre(plan, 2, [2, 4, 3, 1]),
+        checkWholePlan(plan, rows, "no sign-in needed to plan pages; four answers, store untouched", anonymousTitles,
+            mapList([0, 2], fn(at) => planIdBranch(at, [2, 4, 3, 1])), [
                 planRowIs(plan.settled, 0, 1, itemView(4, "p2", true)),
                 planRowIs(plan.settled, 3, 3, itemView(1, "p4", false)),
-                structuralEquals(plan.items, seeds),
-                structuralEquals(authzTitlesOf(plan.items), ["p4", "p1", "p3", "p2"]),
+                planStored(plan, seeds, ["p4", "p1", "p3", "p2"]),
                 structuralEquals(planStoredDones(plan.items), [false, false, false, true]),
                 structuralEquals(plan.lists, [TodoHarness::seedList(1, "Open", "#5C6BC0")])
         ])
