@@ -24,5 +24,28 @@ module TerminalUi {
         perform Console.print("\e[?25h" + green(message))
     }
 
+    /// Run `work` against a deterministic scripted keystroke and console capture handler.
+    export fn runScripted(keys, work) = {
+        mut step = 0
+        mut frames = []
+        mut rawStates = []
+        handle Terminal {
+            readKey => {
+                let k = listGet(keys, step)
+                step = satAdd(step, 1)
+                match k {
+                    Success { value } => Success { value: value }
+                    Error { message: _ } => Error { message: "eof" }
+                }
+            }
+            raw on => { rawStates = listAppend(rawStates, on) }
+        }
+        handle Console {
+            print line => { frames = listAppend(frames, line) }
+        }
+        work()
+        { text: join(frames, "\n---\n"), rawStates: rawStates }
+    }
+
     fn paint(code, text) = "\e[${toString(code)}m${text}\e[0m"
 }

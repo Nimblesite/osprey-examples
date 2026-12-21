@@ -4,324 +4,15 @@
 //
 //      osprey src/osprey/examples/tui --run
 //
-//  Repo list:  Up/Down (or k/j) move   Enter browse files   q/Esc quit
-//  File tree:  Up/Down move   Enter open dir or view source   Esc go back
-//  Drill into any directory and open a file to read its source, downloaded
-//  live; navigation depth is just the call stack (descend = recurse, back =
-//  return), so there is no mutable path state anywhere.
-// 
-//  Every side effect is an ALGEBRAIC EFFECT. The program logic never touches
-//  a socket, a file descriptor or a terminal ioctl - it only `perform`s:
-//      perform Console.print(line)        -- write a line of output
-//      perform Terminal.readKey()         -- await one keystroke
-//      perform Terminal.raw(1)            -- enter/leave raw mode
-//      perform Http.fetch(path)           -- GET JSON, yield the body
-//      perform Http.fetchRaw(path)        -- GET a file's raw source
-//  The messy interpretation - opening a TLS client, reading the response,
-//  freeing the handle, closing the client, calling tcsetattr - lives ONLY in
-//  the handlers installed by `main`. The `Http` handler even runs the request
-//  on a background FIBER and animates a spinner on the foreground thread while
-//  it waits (see `awaitSpinning`): true overlap, real frames, zero blocking.
-//  Swap those handlers and the same UI runs against a mock, with no changes
-//  to the logic below.
-//
-//  The render loop is recursion (Osprey has no loop keyword); each keystroke
-//  tail-calls the next frame. Screens are strings built by composing pure
-//  functions. Terminal control codes are just text folded into those strings.
-//  [BUILTIN-JSON] jsonParse/jsonGet/jsonLength, [HTTP-RESPONSE-HANDLE],
-//  [BUILTIN-TERM], fiberDone non-blocking probe, \e ANSI.
+//  All UI and navigation logic lives in `browser.osp` (`api_browser::Browser`).
+//  This entry installs the live HTTPS, raw-terminal and console handlers,
+//  running each request on a background fiber while animating the loader.
 // ============================================================================
 
 namespace api_browser;
 
-import terminal::{Console, Terminal, TerminalUi}
+import terminal::{Console, Terminal}
 
-// ---- effects: the complete vocabulary of side effects this program has ------
-effect Http {
-    /// GET `url` as JSON, reporting transport failure as a `Result`.
-    fetch: fn(string) -> Result<string, string>
-    /// GET `url` as raw bytes, reporting transport failure as a `Result`.
-    fetchRaw: fn(string) -> Result<string, string>
-}
-
-// Which GitHub account's public repositories to browse.
-fn githubUser() = "MelbourneDeveloper"
-
-
-fn rule() = TerminalUi::dim("  ==================================================")
-
-// ---- tiny integer helpers ---------------------------------------------------
-fn gap(a, b) = match a < b { true => satSub(b, a) false => satSub(a, b) }
-// `%` returns int; these positive constant divisors need no Arith policy.
-// A zero-sized animation cycle has a stationary first frame.
-fn modv(a, b) = try a % b ?: 0
-
-// ---- Result-unwrapping helpers (one expression each) ------------------------
-fn pad(s, n) = match padEnd(s, n, " ") {
-    Success { value } => value
-    Error { message: _ } => s
-}
-
-fn field(doc, path) = match jsonGet(doc, path) {
-    Success { value } => value
-    Error { message: _ } => "?"
-}
-
-// ============================================================================
-//  THE ANIMATED LOADER - an astounding full-screen spinner. Every frame is a
-//  pure string; the Http handler prints them while the request runs on a fiber.
-// ============================================================================
-
-// Ten-frame braille rotor - the smoothest spinner glyph there is.
-fn rotor(frame) = match modv(a: frame, b: 10) {
-    0 => "⠋" 1 => "⠙" 2 => "⠹" 3 => "⠸" 4 => "⠼"
-    5 => "⠴" 6 => "⠦" 7 => "⠧" 8 => "⠇" _ => "⠏"
-}
-
-// Cycling rainbow escape, picked by frame so the colors flow.
-fn hue(frame) = match modv(a: frame, b: 6) {
-    0 => "\e[91m" 1 => "\e[93m" 2 => "\e[92m" 3 => "\e[96m" 4 => "\e[94m" _ => "\e[95m"
-}
-
-// Three rotors at staggered phases + staggered hues = a flowing comet of dots.
-fn comet(frame) =
-    foldList([{ hueAt: 0, rotorAt: 0 }, { hueAt: 2, rotorAt: 3 }, { hueAt: 4, rotorAt: 6 }], "",
-        fn(rendered, dot) => rendered + hue(satAdd(frame, dot.hueAt)) + rotor(satAdd(frame, dot.rotorAt))) + "\e[0m"
-
-// Animated trailing dots: "" . .. ...
-fn dots(frame) = match modv(a: frame, b: 4) {
-    0 => "   " 1 => ".  " 2 => ".. " _ => "..."
-}
-
-// Knight-rider wave: a bright cell sweeps a 36-wide bar, bouncing at the ends.
-fn waveWidth() = 36
-fn wavePos(frame) = match modv(a: frame, b: 70) < waveWidth() {
-    true  => modv(a: frame, b: 70)
-    false => satSub(70, modv(a: frame, b: 70)) 
-}
-fn waveCell(i, pos, frame) = match gap(a: i, b: pos) {
-    0 => hue(frame) + "█\e[0m"
-    1 => "\e[96m▓\e[0m"
-    2 => "\e[36m▒\e[0m"
-    _ => "\e[2m░\e[0m"
-}
-fn waveBar(i, width, pos, frame) = match i < width {
-    true  => waveCell(i: i, pos: pos, frame: frame) + waveBar(wrapAdd(i, 1), width, pos, frame)
-    false => ""
-}
-
-// One full frame of the loader, addressed to a freshly-cleared screen.
-fn loaderFrame(frame) =
-    "\e[?25l\e[2J\e[H\n\n\n\n" +
-    "          " + TerminalUi::bold(TerminalUi::cyan("O S P R E Y")) + TerminalUi::dim("  github browser") + "\n\n" +
-    "          " + comet(frame) + TerminalUi::bold("   Talking to GitHub") + hue(frame) + dots(frame) + "\e[0m\n\n" +
-    "       " + waveBar(0, waveWidth(), wavePos(frame), frame) + "\n\n" +
-    "          " + TerminalUi::dim("live HTTPS  -  api.github.com  -  press q to quit")
-
-// ---- list rendering: each row is a string, the list folds via recursion -----
-fn rowLine(i, sel: int, nameP, starP, lang) = match i == sel {
-    true  => selected(nameP + "* " + starP + lang)
-    false => "    " + TerminalUi::bold(nameP) + TerminalUi::yellow("* " + starP) + TerminalUi::dim(lang)
-}
-
-fn rowText(doc, i, sel) = rowLine(
-    i: i,
-    sel: sel,
-    nameP: pad(s: field(doc: doc, path: "[${i}].name"), n: 20),
-    starP: pad(s: field(doc: doc, path: "[${i}].stargazers_count"), n: 7),
-    lang: field(doc: doc, path: "[${i}].language"))
-
-// Every list screen is the same fold: render rows `first`..`last`, one per line.
-fn rowFold(render, first, last, sel) =
-    fold(range(first, last), "", fn(acc, i) => acc + render(i, sel) + "\n")
-
-fn rowsText(doc, sel, n) = rowFold(
-    fn(i, s) => rowText(doc: doc, i: i, sel: s), 0, n, sel)
-
-// Every full-screen paint starts by clearing and homing the cursor.
-fn clearTop() = "\e[?25l\e[2J\e[H\n  "
-
-fn selected(text) = "  " + TerminalUi::cyan(">") + " " + TerminalUi::invert(" " + text + " ")
-
-fn framed(top, title, body, help) =
-    top + title + "\n" + rule() + "\n\n" + body + "\n" + rule() + "\n" + TerminalUi::dim(help)
-
-fn screenText(doc, sel, n) = framed("\n",
-    TerminalUi::bold(TerminalUi::cyan("  OSPREY  -  GitHub Repos: ${githubUser()}  (live API)")),
-    rowsText(doc: doc, sel: sel, n: n),
-    "  up/down or j/k move    enter details    q quit")
-
-// ---- detail view: shows the repo header + its LIVE file tree (/contents) ----
-// Each tree entry exposes name / type / size / path. `path` is the full path
-// from the repo root, so descending needs no manual path joins.
-fn entField(tree, i: int, key: string) = field(doc: tree, path: "[${i}].${key}")
-
-fn icon(t) = match t { "dir" => "▸" _ => "·" }
-fn sizeText(t, s) = match t { "dir" => "" _ => s + " B" }
-fn nameColor(t, s) = match t { "dir" => "\e[1;34m${s}\e[0m" _ => s }
-
-// One file-tree row; the selected row is inverted, like the repo list.
-fn treeRow(tree, i, sel) = {
-    let t = entField(tree: tree, i: i, key: "type")
-    let glyph = icon(t: t) + " " + pad(s: entField(tree: tree, i: i, key: "name"), n: 34)
-    let measured = sizeText(t: t, s: entField(tree: tree, i: i, key: "size"))
-    match i == sel {
-        true  => selected(glyph + pad(s: measured, n: 12))
-        false => "    " + nameColor(t: t, s: glyph) + TerminalUi::dim(measured)
-    }
-}
-
-// The cursor a key asks for: the two arrows and their j/k aliases, else unchanged.
-fn nextSel(sel, n, key) = match key {
-    "Up" | "k"   => moveUp(sel)
-    "Down" | "j" => moveDown(sel: sel, n: n)
-    _      => sel
-}
-
-// A scrolling window keeps the cursor on screen for big directories.
-fn winStart(sel, n) = match n < 23 {
-    true  => 0
-    false => match sel < 11 { true => 0 false => min(satSub(sel, 11), satSub(n, 22)) }
-}
-fn treeRows(tree, first, last, sel) = rowFold(
-    fn(i, s) => treeRow(tree: tree, i: i, sel: s), first, last, sel)
-
-fn treeScreen(view) = {
-    let first = winStart(sel: view.sel, n: view.n)
-    framed(clearTop(),
-        TerminalUi::bold(TerminalUi::cyan("FILES  ")) + TerminalUi::green(view.repo) + TerminalUi::dim("/" + view.path),
-        treeRows(tree: view.tree, first: first, last: min(satAdd(first, 22), view.n), sel: view.sel),
-        "  up/down move    enter open dir/file    esc back")
-}
-
-// The code viewer: the file's raw source, downloaded live, with a header.
-fn codeScreen(file, code) = framed(clearTop(),
-    TerminalUi::bold(TerminalUi::magenta("CODE  ")) + TerminalUi::green(file) + TerminalUi::dim("   (${length(code)} bytes, live raw)"),
-    take(code, 2400) + "\n",
-    "  press any key to go back")
-
-// ---- selection movement (pure int -> int) -----------------------------------
-fn moveUp(sel) = match sel > 0 {
-    true  => satSub(sel, 1)
-    false => sel
-}
-fn moveDown(sel, n) = match sel < satSub(n, 1) {
-    true  => satAdd(sel, 1)
-    false => sel
-}
-
-// ---- the UI: pure effect logic. No I/O primitives appear below. -------------
-fn drawScreen(doc, sel, n) !Console =
-    perform Console.print("\e[?25l\e[2J\e[H" + screenText(doc: doc, sel: sel, n: n))
-
-// ---- the file-system browser: navigate dirs, view source -------------------
-// Navigation depth lives in the call stack: descending into a directory calls
-// browseDir recursively, and pressing Esc simply RETURNS to the caller, which
-// re-displays the parent level. At the repo root, returning lands back in the
-// repository list. No mutable path stack - the recursion *is* the stack.
-fn contentsPath(repo, path) = {
-    let base = "/repos/" + githubUser() + "/" + repo + "/contents"
-    match path { "" => base _ => base + "/" + path }
-}
-
-// Build the path string for the repository list's "Enter" action.
-fn openRepo(doc, sel, n) ![Console, Terminal, Http, div] = {
-    browseDir(repo: field(doc: doc, path: "[${sel}].name"), path: "")
-    uiLoop(doc: doc, sel: sel, n: n)
-}
-
-// Fetch a directory listing (animated loader fires inside the handler) and run
-// the interactive browser over it. Returns when the user navigates back out.
-fn browseDir(repo, path) ![Console, Terminal, Http, div] =
-    match perform Http.fetch(contentsPath(repo: repo, path: path)) {
-        Success { text } => openTree(repo: repo, path: path, body: text)
-        Error { message: _ } => waitMessage(msg: "Could not open /" + path)
-    }
-
-fn openTree(repo, path, body) ![Console, Terminal, Http, div] = match jsonParse(body) {
-    Success { tree } => browseLoop({ repo: repo, path: path, tree: tree, sel: 0, n: jsonLength(tree, "") })
-    Error { message: _ } => waitMessage(msg: "Could not read /" + path)
-}
-
-fn browseLoop(view) ![Console, Terminal, Http, div] = {
-    perform Console.print(treeScreen(view))
-    match perform Terminal.readKey() {
-        Success { value } => browseKey(view, value)
-        Error { message: _ } => perform Console.print("")
-    }
-}
-
-fn browseKey(view, key) ![Console, Terminal, Http, div] = match key {
-    "Enter" => openEntry(view)
-    "Esc" | "u" => perform Console.print("")
-    _       => browseLoop(view { sel: nextSel(sel: view.sel, n: view.n, key: key) })
-}
-
-// Enter on a dir descends (recursion); Enter on a file views its source. Either
-// way, control flows back here afterwards to re-display this directory level.
-fn openEntry(view) ![Console, Terminal, Http, div] = {
-    let entry = entField(tree: view.tree, i: view.sel, key: "path")
-    match entField(tree: view.tree, i: view.sel, key: "type") {
-        "dir" => browseDir(repo: view.repo, path: entry)
-        _     => viewFile(repo: view.repo, file: entry)
-    }
-    browseLoop(view)
-}
-
-fn viewFile(repo, file) ![Console, Terminal, Http] =
-    match perform Http.fetchRaw(contentsPath(repo: repo, path: file)) {
-        Success { text } => showCode(file: file, code: text)
-        Error { message: _ } => waitMessage(msg: "Could not read " + file)
-    }
-
-fn showCode(file, code) ![Console, Terminal] = {
-    perform Console.print(codeScreen(file: file, code: code))
-    match perform Terminal.readKey() { _ => perform Console.print("") }
-}
-
-fn waitMessage(msg) ![Console, Terminal] = {
-    perform Console.print(clearTop() + TerminalUi::magenta(msg))
-    match perform Terminal.readKey() { _ => perform Console.print("") }
-}
-
-// ---- the render / input loop (recursion stands in for a while-loop) ---------
-fn uiLoop(doc, sel, n) ![Console, Terminal, Http, div] = {
-    drawScreen(doc: doc, sel: sel, n: n)
-    match perform Terminal.readKey() {
-        Success { value } => handleKey(doc: doc, sel: sel, n: n, key: value)
-        Error { message: _ } => TerminalUi::finish("  Goodbye!")
-    }
-}
-
-fn handleKey(doc, sel, n, key) ![Console, Terminal, Http, div] = match key {
-    "q" | "Esc" => TerminalUi::finish("  Goodbye!")
-    "Enter" => openRepo(doc: doc, sel: sel, n: n)
-    _       => uiLoop(doc: doc, sel: nextSel(sel: sel, n: n, key: key), n: n)
-}
-
-// startUi enters raw mode + the alternate screen and runs the loop over the
-// live repository list. Raw mode is requested as an effect, not a syscall.
-fn startUi(bodyText) ![Console, Terminal, Http, div] = match jsonParse(bodyText) {
-    Success { value } => {
-        perform Terminal.raw(1)
-        uiLoop(doc: value, sel: 0, n: jsonLength(value, ""))
-    }
-    Error { message: _ } => perform Console.print("JSON parse failed")
-}
-
-// The whole program in one effectful expression: fetch, then browse the result.
-fn app() ![Console, Terminal, Http, div] = match perform Http.fetch("/users/${githubUser()}/repos?per_page=30&sort=updated") {
-    Success { text } => startUi(text)
-    Error { message: message } => perform Console.print("Request failed: ${message}")
-}
-
-// ============================================================================
-//  INTERPRETATION: the ONLY place real I/O happens.
-//  The Http handler runs the GET on a background fiber and animates the loader
-//  on this thread until `fiberDone` reports the response is ready - then reads
-//  the body, frees the handle and closes the client, threading the body Result
-//  through untouched. No locals: the Result rides through as a parameter.
-// ============================================================================
 fn ghHeaders() = "User-Agent: osprey-tui\r\nAccept: application/vnd.github+json\r\n"
 fn rawHeaders() = "User-Agent: osprey-tui\r\nAccept: application/vnd.github.raw\r\n"
 
@@ -343,7 +34,7 @@ fn awaitSpinning(ch, frame, remaining) = match remaining > 0 {
         match got {
             Some { value } => value
             None => {
-                print(loaderFrame(frame))
+                print(Browser::loaderFrame(frame))
                 awaitSpinning(ch, satAdd(frame, 1), wrapSub(remaining, 1))
             }
         }
@@ -351,11 +42,8 @@ fn awaitSpinning(ch, frame, remaining) = match remaining > 0 {
     false => 0
 }
 
-fn fetchBody(path) =
-    collectFrom(path: path, headers: ghHeaders())
-
-fn fetchRawBody(path) =
-    collectFrom(path: path, headers: rawHeaders())
+fn fetchBody(path) = collectFrom(path: path, headers: ghHeaders())
+fn fetchRawBody(path) = collectFrom(path: path, headers: rawHeaders())
 
 fn collectFrom(path, headers) = match httpCreateClient("https://api.github.com", 10000) {
     Success { value } => collect(clientId: value, path: path, headers: headers)
@@ -388,7 +76,6 @@ fn finish(clientId, resp) = {
 }
 
 /// Release the response handle, then hand back the body already read from it.
-/// The release is best-effort — a failed free must not mask the body's result.
 fn freeAfter(value, result: Result<string, string>) = {
     let _ = httpResponseFree(value) ?: 0
     result
@@ -408,5 +95,5 @@ fn main() = {
     handle Console {
         print line => print(line)
     }
-    app()
+    Browser::app()
 }

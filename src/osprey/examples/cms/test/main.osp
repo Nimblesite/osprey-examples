@@ -1,0 +1,83 @@
+// Property-based security verification for Git CMS path rules [CMS-PATH-SAFE]
+// and file kinds [CMS-KINDS] against the real `cms::Paths` module.
+
+namespace cms;
+
+import prop::{Gen, GenCollections}
+import prop_assert::PropAssert
+
+module CmsPathTests {
+    fn roots() = ["content", "media"]
+
+    fn isSafe(path) = match Paths::safePath(roots(), path) {
+        Success { value: _ } => true
+        Error { message: _ } => false
+    }
+
+    fn hasShellMeta(s) =
+        contains(s, "'") || contains(s, "\"") || contains(s, "`") ||
+        contains(s, "$") || contains(s, ";") || contains(s, "|") ||
+        contains(s, "&") || contains(s, " ") || contains(s, "\n") ||
+        contains(s, "\0")
+
+    fn safeInvariants(p) =
+        byteLength(p) <= 200 &&
+        Paths::plainText(p) &&
+        !hasShellMeta(p) &&
+        !contains(p, "..") &&
+        !contains(p, "/.") &&
+        !contains(p, "//") &&
+        (startsWith(p, "content/") || startsWith(p, "media/"))
+
+    fn validPathGen() = {
+        let parts = GenCollections::triple(
+            Gen::elementOf(["content", "media"]),
+            Gen::elementOf(["blog", "posts", "2026", "img_a"]),
+            Gen::elementOf(["index.md", "note-1.markdown", "hero.png", "clip.mp4", "song.mp3", "data.txt"]))
+        Gen::map(parts, fn(t) => "${t.first}/${t.second}/${t.third}")
+    }
+
+    fn attackPathGen() = Gen::elementOf([
+        "", "content", "content/", "/content/a.md", "other/a.md",
+        "content/../secret.md", "content/.git/config", "content/.hidden.md",
+        "content//double.md", "content/a b.md", "content/$(id).md",
+        "content/a;rm.md", "content/a'b.md", "content/a\"b.md",
+        "content/a`id`.md", "content/a|b.md", "content/a&b.md",
+        "content/a\nb.md", "content/a\0b.md",
+        "content/" + fold(range(0, 200), "", fn(s, _) => s + "x") + ".md"
+    ])
+
+    export fn safePathSecurityPropertiesCase() = {
+        let cfg = PropAssert::config(200, 19)
+        let idStr = fn(s) => s
+        PropAssert::holds("arbitrary strings never break safePath invariants", cfg, GenCollections::stringBoundary, idStr, fn(s) =>
+            match Paths::safePath(roots(), s) {
+                Success { value } => value == s && safeInvariants(value)
+                Error { message: _ } => true
+            })
+        PropAssert::holds("all attack paths are rejected", cfg, attackPathGen(), idStr, fn(s) => !isSafe(s))
+        PropAssert::holds("valid paths are accepted with consistent folderOf", cfg, validPathGen(), idStr, fn(p) => {
+            let folder = Paths::folderOf(p)
+            isSafe(p) && safeInvariants(p) && startsWith(p, "${folder}/") && !endsWith(folder, "/")
+        })
+        PropAssert::falsifies("planted bug: prefix-only guard fails invariants", cfg, attackPathGen(), idStr, fn(s) =>
+            !startsWith(s, "content/") || safeInvariants(s))
+    }
+
+    export fn kindClassificationCase() = forEachList([
+        { path: "content/a.md", kind: "markdown", media: false },
+        { path: "content/A.MARKDOWN", kind: "markdown", media: false },
+        { path: "media/p.PNG", kind: "image", media: true },
+        { path: "media/p.avif", kind: "image", media: true },
+        { path: "media/v.webm", kind: "video", media: true },
+        { path: "media/a.flac", kind: "audio", media: true },
+        { path: "content/notes.txt", kind: "other", media: false },
+        { path: "content/plain", kind: "other", media: false }
+    ], fn(row) => {
+        expect(Paths::kindFor(row.path), row.kind)
+        expect(Paths::isMedia(row.path), row.media)
+    })
+}
+
+test("CMS safePath invariants hold over arbitrary strings, attack vectors, valid paths and planted bug", CmsPathTests::safePathSecurityPropertiesCase)
+test("CMS kindFor and isMedia classify every supported extension consistently", CmsPathTests::kindClassificationCase)

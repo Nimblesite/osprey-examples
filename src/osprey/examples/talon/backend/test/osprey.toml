@@ -1,6 +1,6 @@
 [project]
 name = "talon-bank-tests"
-source_roots = [".", "../domain"]
+source_roots = [".", "../domain", "../../../../packages/prop/src"]
 default_namespace = "bank"
 entry = "main.ospml"
 

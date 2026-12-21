@@ -1,0 +1,12 @@
+[project]
+name = "cms-tests"
+source_roots = [".", "../src/paths.ts", "../../../packages/prop/src", "../../../../../scripts/prop_assert.osp"]
+typescript_sources = ["../src/paths.ts"]
+default_namespace = "cms"
+entry = "main.osp"
+
+[modules]
+allow_wildcard_imports = false
+
+[lints]
+redundant-annotation = "deny"

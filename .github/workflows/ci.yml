@@ -70,6 +70,24 @@ jobs:
         with:
           fail-on-severity: high
 
+  proofs:
+    name: Formal verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *tools
+      - name: Cached Lean 4.25.0 toolchain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/osprey-examples/lean
+          key: lean-${{ runner.os }}-${{ hashFiles('scripts/lean-tool.sh') }}
+      - *node
+      - name: Verify Lean 4 proofs, planted-bug mutants and Lean-vs-Osprey conformance oracle
+        run: |
+          make setup
+          OSPREY="$(scripts/osprey-compiler.sh)" scripts/verify-proofs.sh
+
   build:
     name: "Build (${{ matrix.os }})"
     strategy:
@@ -135,13 +153,13 @@ jobs:
           scripts/osprey-packages.sh
           osprey=$(scripts/osprey-compiler.sh)
           case "$SHARD" in
-            suites) examples=(cleanarch_todo talon) ;;
+            suites) examples=(cleanarch_todo talon tui) ;;
             programs) examples=(ast_map handlers profiling projects tensor_backends) ;;
             apps) examples=(cms statefulhttp) ;;
             *) echo "unknown shard: $SHARD" >&2; exit 2 ;;
           esac
           FAIL_FAST=1 scripts/test.sh --run-cached "$osprey" "${examples[@]}"
-      - if: runner.os == 'Linux' && matrix.shard == 'suites'
+      - if: runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.shard }}
@@ -178,7 +196,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    needs: [lint, security, build, test, coverage]
+    needs: [lint, security, proofs, build, test, coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -208,11 +226,12 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           LINT_RESULT: ${{ needs.lint.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
+          PROOFS_RESULT: ${{ needs.proofs.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           TEST_RESULT: ${{ needs.test.result }}
           COVERAGE_RESULT: ${{ needs.coverage.result }}
         run: |
-          for pair in "lint:$LINT_RESULT" "build:$BUILD_RESULT" "test:$TEST_RESULT" "coverage:$COVERAGE_RESULT"; do
+          for pair in "lint:$LINT_RESULT" "proofs:$PROOFS_RESULT" "build:$BUILD_RESULT" "test:$TEST_RESULT" "coverage:$COVERAGE_RESULT"; do
             name=${pair%%:*}
             result=${pair#*:}
             [ "$result" = success ] || { echo "$name ended $result"; exit 1; }

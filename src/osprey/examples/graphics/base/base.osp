@@ -1,29 +1,17 @@
 // The shared host for every Osprey graphics example.
 //
 // Osprey runs the scene: it opens a window, reads the clock, and recomputes the
-// scene every frame in its own fixed-point arithmetic. The GPU is the
-// rasteriser: `base.metal` shades every pixel from the parameter slots pushed
-// below. On macOS this file compiles for the Mac slice and a Swift host links it
-// and defines the six `osp_gfx_*` imports ([IOS-TARGET-MACOS], [FFI-PTR]); on
-// Windows the native executable links the Direct3D 12 bridge through the
-// directives below ([FFI-LINK-DIRECTIVES]).
-//
-// The fixed-point trigonometry here exists exactly once. A scene is not a copy
-// of this file: it is a title, the name of a fragment entry in the shared Metal
-// library, a table of oscillators, and a table of authored constants. Default
-// Osprey cannot import across standalone scripts — an `import` needs a project
-// ([MODULES-MODEL]) and a project has exactly one entry ([MODULES-ENTRYPOINT])
-// — so each scene is its own one-file project that names this directory as a
-// second source root. That is the layout that makes sharing possible at all.
+// scene every frame in its own fixed-point arithmetic (`math.osp`). The GPU is
+// the rasteriser: `base.metal` shades every pixel from the parameter slots
+// pushed below. On macOS this file compiles for the Mac slice and a Swift host
+// links it and defines the six `osp_gfx_*` imports ([IOS-TARGET-MACOS],
+// [FFI-PTR]); on Windows the native executable links the Direct3D 12 bridge
+// through the directives below ([FFI-LINK-DIRECTIVES]).
 //
 // @link(windows): ospgfx
 // @linkdir(windows): src/osprey/examples/graphics
 
 namespace graphics;
-
-type Motion =
-    Wave { period: int, centre: int, amplitude: int, offset: int }
-    | Turn { period: int, wrapped: bool }
 
 module SceneBase {
     extern fn osp_gfx_open(width: int, height: int, scale: int, title: string,
@@ -34,88 +22,33 @@ module SceneBase {
     extern fn osp_gfx_ticks(win: Ptr) -> int
     extern fn osp_gfx_close(win: Ptr) -> int
 
-    /// unit is the fixed-point one, and also a full turn in angle units, so a
-    /// slot carrying an angle reaches the shader already normalised to 0..1.
-    fn unit() = 4096
-    fn halfTurn() = 2048
-    fn quarterTurn() = 1024
-
-    /// The design resolution and the factor it is magnified by on screen. The
-    /// drawable is this window at full backing density, so a Retina display is
-    /// shaded at Retina resolution.
+    /// The design resolution and the factor it is magnified by on screen.
     fn designWidth() = 480
     fn designHeight() = 300
     fn windowScale() = 2
 
-    /// Every scene shares one Metal library and differs by which fragment entry
-    /// it names. The path is relative to the repository root, which is where
-    /// `make -C src/toolchain/targets/macos graphics` runs the compiler from.
+    /// Every scene shares one Metal library and differs by fragment entry name.
     fn shaderPath() = "src/osprey/examples/graphics/base.metal"
 
-    /// Slots 0..7 carry motion, in 4096ths, rewritten every frame. Slots 8..20
-    /// carry authored tuning, in thousandths, pushed once at open. Both ranges
-    /// are named in base.metal; changing either boundary means changing both.
+    /// Slots 0..7 carry motion (4096ths); slots 8..20 carry authored tuning (thousandths).
     fn motionCount() = 8
     fn lookFirst() = 8
     fn lookLast() = 20
     fn lookCount() = 13
 
-    /// wrapTurn folds any angle into [0, unit).
-    fn wrapTurn(a) = {
-        let m = (a % unit()) 
-        match m < 0 { true => (m + unit()) false => m }
-    }
+    fn wave(p, c, a) = { period: p, centre: c, amplitude: a }
 
-    /// sinArc is the positive half-wave: a parabola through (0,0), (1024,unit)
-    /// and (2048,0), which tracks a true sine closely enough to steer a shader.
-    fn sinArc(u) = intDiv((u * ((halfTurn() - u) )) , 256) 
+    fn buildScene(foldX, foldY, zoom, spin, colour, glow, panX, panY) =
+        SceneMath::sceneMotion(foldX, foldY, zoom, spin, colour, glow, panX, panY)
 
-    /// fsin and fcos return -unit..unit for an angle in turn units.
-    fn fsin(a) = {
-        let u = wrapTurn(a)
-        match u < halfTurn() {
-            true => sinArc(u)
-            false => (0 - sinArc((u - halfTurn()) )) 
-        }
-    }
-    /// phase converts elapsed milliseconds into turn units for a given period,
-    /// so every oscillator below is written in the time it takes to come around.
-    fn phase(t, periodMs) = intDiv((t * unit()) , periodMs) 
-
-    /// Six oscillators occupy the same slots in every scene. The fold's second
-    /// axis and the vertical pan are a quarter turn out of phase with the first axis.
-    fn oscillator(period, centre, amplitude) = { period: period, centre: centre, amplitude: amplitude }
-
-    fn oscillation(spec, offset) =
-        Wave { period: spec.period, centre: spec.centre, amplitude: spec.amplitude, offset: offset }
-
-    fn sceneMotion(foldX, foldY, zoom, spin, colour, glow, panX, panY) = [
-        oscillation(foldX, 0), oscillation(foldY, quarterTurn()), oscillation(zoom, 0),
-        spin, colour,
-        oscillation(glow, 0), oscillation(panX, 0), oscillation(panY, quarterTurn())
-    ]
-
-    fn sample(motion, t) = match motion {
-        Wave { period, centre, amplitude, offset } =>
-            centre + intDiv(fsin(phase(t, period) + offset) * amplitude, unit())
-        Turn { period, wrapped: true } => wrapTurn(phase(t, period))
-        Turn { period, wrapped: false } => phase(t, period)
-    }
-
-    /// Kali. Slots 0 and 1 are the fold constant, the most consequential pair of
-    /// numbers in the scene: small moves there restructure every filament, so
-    /// they drift slowly and on coprime periods, which keeps the figure from
-    /// ever repeating itself. The rest breathe the zoom, turn the plane once
-    /// every 73 seconds, walk the colour wheel, pulse the neon cores, and pan
-    /// the viewport on a slow Lissajous figure.
-    fn originalMotion() = sceneMotion(
-        oscillator(27000, 4055, 1105), oscillator(37000, 3768, 1064), oscillator(41000, 4300, 1350),
+    /// Kali. Coprime fold periods keep the figure from repeating.
+    fn originalMotion() = buildScene(
+        wave(27000, 4055, 1105), wave(37000, 3768, 1064), wave(41000, 4300, 1350),
         Turn { period: 73000, wrapped: false }, Turn { period: 19000, wrapped: false },
-        oscillator(11000, 1150, 720), oscillator(53000, 0, 700), oscillator(61000, 0, 620)
+        wave(11000, 1150, 720), wave(53000, 0, 700), wave(61000, 0, 620)
     )
 
-    /// Kali's grade, in thousandths. Every one of these used to be written into
-    /// the shader source; they are authored numbers, so Osprey owns them.
+    /// Kali's grade, in thousandths.
     fn originalLook(slot) =
         match slot {
             8 => 3600
@@ -132,18 +65,14 @@ module SceneBase {
             _ => 0
         }
 
-    /// Midnight Opal. Tiny fold moves on very long periods, so the motion stays
-    /// close to one composed form instead of boiling through unrelated shapes,
-    /// and the spin is a barely perceptible pendulum rather than a perpetual
-    /// turn. Light moves through its fixed palette once every nine minutes.
-    fn opalMotion() = sceneMotion(
-        oscillator(83000, 4055, 30), oscillator(107000, 4525, 24), oscillator(47000, 4250, 180),
-        oscillation(oscillator(89000, 0, 70), 0), Turn { period: 558000, wrapped: true },
-        oscillator(13000, 2700, 260), oscillator(97000, 170, 40), oscillator(127000, -110, 35)
+    /// Midnight Opal. Long periods keep the motion close to one composed form.
+    fn opalMotion() = buildScene(
+        wave(83000, 4055, 30), wave(107000, 4525, 24), wave(47000, 4250, 180),
+        SceneMath::oscillation(wave(89000, 0, 70), 0), Turn { period: 558000, wrapped: true },
+        wave(13000, 2700, 260), wave(97000, 170, 40), wave(127000, -110, 35)
     )
 
-    /// Opal is a fixed composition: its colours and placements are its identity
-    /// and stay in the shader. Only its dynamic range is tunable from here.
+    /// Opal is a fixed composition: only its dynamic range is tunable here.
     fn opalLook(slot) =
         match slot {
             8 => 4000
@@ -154,17 +83,14 @@ module SceneBase {
             _ => 0
         }
 
-    /// The character. The fold slots now frame the backdrop rather than the
-    /// subject, the spin is a slow lean of a few degrees, and the core glow
-    /// breathes the rim light every five seconds.
-    fn characterMotion() = sceneMotion(
-        oscillator(31000, 3300, 240), oscillator(43000, 3100, 200), oscillator(17000, 4300, 120),
-        oscillation(oscillator(9000, 0, 60), 0), Turn { period: 23000, wrapped: false },
-        oscillator(5000, 3200, 700), oscillator(13000, 80, 90), oscillator(19000, 120, 70)
+    /// The character: slow pendulum lean and breathing rim light.
+    fn characterMotion() = buildScene(
+        wave(31000, 3300, 240), wave(43000, 3100, 200), wave(17000, 4300, 120),
+        SceneMath::oscillation(wave(9000, 0, 60), 0), Turn { period: 23000, wrapped: false },
+        wave(5000, 3200, 700), wave(13000, 80, 90), wave(19000, 120, 70)
     )
 
-    /// The character's grade, including the two slots only it reads: how far the
-    /// backdrop's fold is zoomed out, and how far down it is mixed.
+    /// The character's grade, including the two slots only it reads.
     fn characterLook(slot) =
         match slot {
             8 => 5200
@@ -182,39 +108,31 @@ module SceneBase {
             _ => 110
         }
 
-    /// Push one slot range and count how many the bridge accepted. A count that
-    /// comes back short means the bridge rejected a slot, which is the only way
-    /// a scene finds out that it and base.metal disagree about the layout.
     fn pushMotion(win, motion, t, slot) =
         match listGet(motion, slot) {
-            Success { value } => osp_gfx_set(win, slot, sample(value, t)) + pushMotion(win, motion, t, slot + 1)
+            Success { value } => osp_gfx_set(win, slot, SceneMath::sample(value, t)) + pushMotion(win, motion, t, slot + 1)
             Error { message: _ } => 0
         }
 
     fn pushLook(win, look, slot) =
         match slot <= lookLast() {
-            true => ((osp_gfx_set_milli(win, slot, look(slot)) +
-                pushLook(win, look, (slot + 1) )) )
+            true => osp_gfx_set_milli(win, slot, look(slot)) + pushLook(win, look, slot + 1)
             false => 0
         }
 
-    /// animate advances on wall-clock time, so the motion plays at the same
-    /// speed whatever frame rate the display sustains, and stops when the window
-    /// closes.
     fn animate(win, motion, frame) = {
         let pushed = pushMotion(win, motion, osp_gfx_ticks(win), 0)
         match (pushed == motionCount()) && (osp_gfx_draw(win) == 1) {
-            true => animate(win, motion, (frame + 1) )
+            true => animate(win, motion, frame + 1)
             false => frame
         }
     }
 
     fn report(title, frames, ms) = {
-        let fps = intDiv((frames * 1000) , match ms > 0 { true => ms false => 1 }) 
+        let fps = intDiv(frames * 1000, match ms > 0 { true => ms false => 1 })
         print("${title}: ${frames} frames in ${ms} ms — ${fps} fps at ${designWidth()}x${designHeight()}")
     }
 
-    /// Run the scene under `try`, reporting any arithmetic fault cleanly.
     fn withArithmeticPolicy(title, work) = match try work() {
         Success { value: _ } => 0
         Error { message: error } => {
@@ -223,8 +141,6 @@ module SceneBase {
         }
     }
 
-    /// Open a window, push the authored grade, animate under the fault policy,
-    /// then close the window once. The exit status is 0 for a clean run.
     fn run(title, fragment, motion, look) = {
         let win = osp_gfx_open(designWidth(), designHeight(), windowScale(),
             title, shaderPath(), fragment)

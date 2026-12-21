@@ -1,0 +1,53 @@
+// Pure fixed-point trigonometry and oscillator math shared by every graphics
+// scene (zero FFI externs, directly verified by `proofs/TuiAndGraphics.lean`
+// and `proofs/oracle/main.osp`).
+
+namespace graphics;
+
+type Motion =
+    Wave { period: int, centre: int, amplitude: int, offset: int }
+    | Turn { period: int, wrapped: bool }
+
+module SceneMath {
+    /// Fixed-point one and a full turn in angle units.
+    export fn unit() = 4096
+    export fn halfTurn() = 2048
+    export fn quarterTurn() = 1024
+
+    /// Fold any angle into `[0, unit)`.
+    export fn wrapTurn(a) = {
+        let m = a % unit()
+        match m < 0 { true => m + unit() false => m }
+    }
+
+    /// Positive half-wave parabola through `(0, 0)`, `(1024, 4096)` and `(2048, 0)`.
+    export fn sinArc(u) = intDiv(u * (halfTurn() - u), 256)
+
+    /// Fixed-point sine returning `[-4096, 4096]` for any angle in turn units.
+    export fn fsin(a) = {
+        let u = wrapTurn(a)
+        match u < halfTurn() {
+            true => sinArc(u)
+            false => 0 - sinArc(u - halfTurn())
+        }
+    }
+
+    /// Convert elapsed milliseconds into turn units for `periodMs`.
+    export fn phase(t, periodMs) = intDiv(t * unit(), periodMs)
+
+    export fn oscillation(spec, offset) =
+        Wave { period: spec.period, centre: spec.centre, amplitude: spec.amplitude, offset: offset }
+
+    export fn sceneMotion(foldX, foldY, zoom, spin, colour, glow, panX, panY) = [
+        oscillation(foldX, 0), oscillation(foldY, quarterTurn()), oscillation(zoom, 0),
+        spin, colour,
+        oscillation(glow, 0), oscillation(panX, 0), oscillation(panY, quarterTurn())
+    ]
+
+    export fn sample(motion, t) = match motion {
+        Wave { period, centre, amplitude, offset } =>
+            centre + intDiv(fsin(phase(t, period) + offset) * amplitude, unit())
+        Turn { period, wrapped: true } => wrapTurn(phase(t, period))
+        Turn { period, wrapped: false } => phase(t, period)
+    }
+}

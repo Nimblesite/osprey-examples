@@ -19,3 +19,6 @@ test "Account renders escaped JSON" AccountCases::jsonCase
 test "Account renders an aligned TUI row" AccountCases::rowCase
 test "handler values reuse state and isolate factory instances" AccountCases::mockedVaultCase
 test "invalid payments never perform storage operations" AccountCases::guardCase
+test "property laws: Money roundtrip, sign classification and formatting across Int64" PropertyCases::moneyPropertiesCase
+test "property laws: Json and Accounts encoding always produce valid JSON" PropertyCases::jsonPropertiesCase
+test "stateful model check: ledger conserves money, blocks overdrafts and catches planted bug" PropertyCases::ledgerConservationCase

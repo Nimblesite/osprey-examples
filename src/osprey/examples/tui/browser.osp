@@ -1,0 +1,259 @@
+// Pure algebraic-effects browser logic for the GitHub TUI showcase.
+// Every side effect is performed through `Console`, `Terminal` and `Http`,
+// so `api_browser.osp` wires live I/O while `test/` drives full journeys with
+// deterministic handlers.
+
+namespace api_browser;
+
+import terminal::{Console, Terminal, TerminalUi}
+
+/// The complete network vocabulary of the browser.
+effect Http {
+    /// GET `url` as JSON, reporting transport failure as a `Result`.
+    fetch: fn(string) -> Result<string, string>
+    /// GET `url` as raw bytes, reporting transport failure as a `Result`.
+    fetchRaw: fn(string) -> Result<string, string>
+}
+
+module Browser {
+    /// Which GitHub account's public repositories to browse.
+    export fn githubUser() = "MelbourneDeveloper"
+
+    fn rule() = TerminalUi::dim("  ==================================================")
+    fn gap(a, b) = match a < b { true => satSub(b, a) false => satSub(a, b) }
+    fn modv(a, b) = try a % b ?: 0
+
+    fn pad(s, n) = match padEnd(s, n, " ") {
+        Success { value } => value
+        Error { message: _ } => s
+    }
+
+    fn field(doc, path) = match jsonGet(doc, path) {
+        Success { value } => value
+        Error { message: _ } => "?"
+    }
+
+    fn rotor(frame) = match modv(a: frame, b: 10) {
+        0 => "⠋" 1 => "⠙" 2 => "⠹" 3 => "⠸" 4 => "⠼"
+        5 => "⠴" 6 => "⠦" 7 => "⠧" 8 => "⠇" _ => "⠏"
+    }
+
+    fn hue(frame) = match modv(a: frame, b: 6) {
+        0 => "\e[91m" 1 => "\e[93m" 2 => "\e[92m" 3 => "\e[96m" 4 => "\e[94m" _ => "\e[95m"
+    }
+
+    fn comet(frame) =
+        foldList([{ hueAt: 0, rotorAt: 0 }, { hueAt: 2, rotorAt: 3 }, { hueAt: 4, rotorAt: 6 }], "",
+            fn(rendered, dot) => rendered + hue(satAdd(frame, dot.hueAt)) + rotor(satAdd(frame, dot.rotorAt))) + "\e[0m"
+
+    fn dots(frame) = match modv(a: frame, b: 4) {
+        0 => "   " 1 => ".  " 2 => ".. " _ => "..."
+    }
+
+    fn waveWidth() = 36
+
+    /// Knight-rider wave position bouncing inside `[0, 36]`.
+    export fn wavePos(frame) = match modv(a: frame, b: 70) < waveWidth() {
+        true  => modv(a: frame, b: 70)
+        false => satSub(70, modv(a: frame, b: 70))
+    }
+
+    fn waveCell(i, pos, frame) = match gap(a: i, b: pos) {
+        0 => hue(frame) + "█\e[0m"
+        1 => "\e[96m▓\e[0m"
+        2 => "\e[36m▒\e[0m"
+        _ => "\e[2m░\e[0m"
+    }
+
+    fn waveBar(i, width, pos, frame) = match i < width {
+        true  => waveCell(i: i, pos: pos, frame: frame) + waveBar(wrapAdd(i, 1), width, pos, frame)
+        false => ""
+    }
+
+    /// One full frame of the animated loader.
+    export fn loaderFrame(frame) =
+        "\e[?25l\e[2J\e[H\n\n\n\n" +
+        "          " + TerminalUi::bold(TerminalUi::cyan("O S P R E Y")) + TerminalUi::dim("  github browser") + "\n\n" +
+        "          " + comet(frame) + TerminalUi::bold("   Talking to GitHub") + hue(frame) + dots(frame) + "\e[0m\n\n" +
+        "       " + waveBar(0, waveWidth(), wavePos(frame), frame) + "\n\n" +
+        "          " + TerminalUi::dim("live HTTPS  -  api.github.com  -  press q to quit")
+
+    fn clearTop() = "\e[?25l\e[2J\e[H\n  "
+    fn selected(text) = "  " + TerminalUi::cyan(">") + " " + TerminalUi::invert(" " + text + " ")
+    fn framed(top, title, body, help) =
+        top + title + "\n" + rule() + "\n\n" + body + "\n" + rule() + "\n" + TerminalUi::dim(help)
+
+    fn rowLine(i, sel, nameP, starP, lang) = match i == sel {
+        true  => selected(nameP + "* " + starP + lang)
+        false => "    " + TerminalUi::bold(nameP) + TerminalUi::yellow("* " + starP) + TerminalUi::dim(lang)
+    }
+
+    fn rowText(doc, i, sel) = rowLine(
+        i: i,
+        sel: sel,
+        nameP: pad(s: field(doc: doc, path: "[${i}].name"), n: 20),
+        starP: pad(s: field(doc: doc, path: "[${i}].stargazers_count"), n: 7),
+        lang: field(doc: doc, path: "[${i}].language"))
+
+    fn rowFold(render, first, last, sel) =
+        fold(range(first, last), "", fn(acc, i) => acc + render(i, sel) + "\n")
+
+    fn rowsText(doc, sel, n) = rowFold(fn(i, s) => rowText(doc: doc, i: i, sel: s), 0, n, sel)
+
+    /// Rendered repository list screen.
+    export fn screenText(doc, sel, n) = framed("\n",
+        TerminalUi::bold(TerminalUi::cyan("  OSPREY  -  GitHub Repos: ${githubUser()}  (live API)")),
+        rowsText(doc: doc, sel: sel, n: n),
+        "  up/down or j/k move    enter details    q quit")
+
+    fn entField(tree, i, key) = field(doc: tree, path: "[${i}].${key}")
+    fn icon(t) = match t { "dir" => "▸" _ => "·" }
+    fn sizeText(t, s) = match t { "dir" => "" _ => s + " B" }
+    fn nameColor(t, s) = match t { "dir" => "\e[1;34m${s}\e[0m" _ => s }
+
+    fn treeRow(tree, i, sel) = {
+        let t = entField(tree: tree, i: i, key: "type")
+        let glyph = icon(t: t) + " " + pad(s: entField(tree: tree, i: i, key: "name"), n: 34)
+        let measured = sizeText(t: t, s: entField(tree: tree, i: i, key: "size"))
+        match i == sel {
+            true  => selected(glyph + pad(s: measured, n: 12))
+            false => "    " + nameColor(t: t, s: glyph) + TerminalUi::dim(measured)
+        }
+    }
+
+    /// Move selection up, clamped at 0.
+    export fn moveUp(sel) = match sel > 0 {
+        true  => satSub(sel, 1)
+        false => sel
+    }
+
+    /// Move selection down, clamped at `n - 1`.
+    export fn moveDown(sel, n) = match sel < satSub(n, 1) {
+        true  => satAdd(sel, 1)
+        false => sel
+    }
+
+    /// Next cursor position for a keystroke.
+    export fn nextSel(sel, n, key) = match key {
+        "Up" | "k"   => moveUp(sel)
+        "Down" | "j" => moveDown(sel: sel, n: n)
+        _      => sel
+    }
+
+    /// First visible row of a 22-row viewport keeping `sel` in view.
+    export fn winStart(sel, n) = match n < 23 {
+        true  => 0
+        false => match sel < 11 { true => 0 false => min(satSub(sel, 11), satSub(n, 22)) }
+    }
+
+    fn treeRows(tree, first, last, sel) = rowFold(
+        fn(i, s) => treeRow(tree: tree, i: i, sel: s), first, last, sel)
+
+    /// Rendered directory tree screen.
+    export fn treeScreen(view) = {
+        let first = winStart(sel: view.sel, n: view.n)
+        framed(clearTop(),
+            TerminalUi::bold(TerminalUi::cyan("FILES  ")) + TerminalUi::green(view.repo) + TerminalUi::dim("/" + view.path),
+            treeRows(tree: view.tree, first: first, last: min(satAdd(first, 22), view.n), sel: view.sel),
+            "  up/down move    enter open dir/file    esc back")
+    }
+
+    /// Rendered source code screen.
+    export fn codeScreen(file, code) = framed(clearTop(),
+        TerminalUi::bold(TerminalUi::magenta("CODE  ")) + TerminalUi::green(file) + TerminalUi::dim("   (${length(code)} bytes, live raw)"),
+        take(code, 2400) + "\n",
+        "  press any key to go back")
+
+    fn drawScreen(doc, sel, n) ![Console] =
+        perform Console.print("\e[?25l\e[2J\e[H" + screenText(doc: doc, sel: sel, n: n))
+
+    /// API path for repository contents.
+    export fn contentsPath(repo, path) = {
+        let base = "/repos/" + githubUser() + "/" + repo + "/contents"
+        match path { "" => base _ => base + "/" + path }
+    }
+
+    fn openRepo(doc, sel, n) ![Console, Terminal, Http, div] = {
+        browseDir(repo: field(doc: doc, path: "[${sel}].name"), path: "")
+        uiLoop(doc: doc, sel: sel, n: n)
+    }
+
+    fn browseDir(repo, path) ![Console, Terminal, Http, div] =
+        match perform Http.fetch(contentsPath(repo: repo, path: path)) {
+            Success { text } => openTree(repo: repo, path: path, body: text)
+            Error { message: _ } => waitMessage(msg: "Could not open /" + path)
+        }
+
+    fn openTree(repo, path, body) ![Console, Terminal, Http, div] = match jsonParse(body) {
+        Success { tree } => browseLoop({ repo: repo, path: path, tree: tree, sel: 0, n: jsonLength(tree, "") })
+        Error { message: _ } => waitMessage(msg: "Could not read /" + path)
+    }
+
+    fn browseLoop(view) ![Console, Terminal, Http, div] = {
+        perform Console.print(treeScreen(view))
+        match perform Terminal.readKey() {
+            Success { value } => browseKey(view, value)
+            Error { message: _ } => perform Console.print("")
+        }
+    }
+
+    fn browseKey(view, key) ![Console, Terminal, Http, div] = match key {
+        "Enter" => openEntry(view)
+        "Esc" | "u" => perform Console.print("")
+        _       => browseLoop(view { sel: nextSel(sel: view.sel, n: view.n, key: key) })
+    }
+
+    fn openEntry(view) ![Console, Terminal, Http, div] = {
+        let entry = entField(tree: view.tree, i: view.sel, key: "path")
+        match entField(tree: view.tree, i: view.sel, key: "type") {
+            "dir" => browseDir(repo: view.repo, path: entry)
+            _     => viewFile(repo: view.repo, file: entry)
+        }
+        browseLoop(view)
+    }
+
+    fn viewFile(repo, file) ![Console, Terminal, Http] =
+        match perform Http.fetchRaw(contentsPath(repo: repo, path: file)) {
+            Success { text } => showCode(file: file, code: text)
+            Error { message: _ } => waitMessage(msg: "Could not read " + file)
+        }
+
+    fn showCode(file, code) ![Console, Terminal] = {
+        perform Console.print(codeScreen(file: file, code: code))
+        match perform Terminal.readKey() { _ => perform Console.print("") }
+    }
+
+    fn waitMessage(msg) ![Console, Terminal] = {
+        perform Console.print(clearTop() + TerminalUi::magenta(msg))
+        match perform Terminal.readKey() { _ => perform Console.print("") }
+    }
+
+    fn uiLoop(doc, sel, n) ![Console, Terminal, Http, div] = {
+        drawScreen(doc: doc, sel: sel, n: n)
+        match perform Terminal.readKey() {
+            Success { value } => handleKey(doc: doc, sel: sel, n: n, key: value)
+            Error { message: _ } => TerminalUi::finish("  Goodbye!")
+        }
+    }
+
+    fn handleKey(doc, sel, n, key) ![Console, Terminal, Http, div] = match key {
+        "q" | "Esc" => TerminalUi::finish("  Goodbye!")
+        "Enter" => openRepo(doc: doc, sel: sel, n: n)
+        _       => uiLoop(doc: doc, sel: nextSel(sel: sel, n: n, key: key), n: n)
+    }
+
+    fn startUi(bodyText) ![Console, Terminal, Http, div] = match jsonParse(bodyText) {
+        Success { value } => {
+            perform Terminal.raw(1)
+            uiLoop(doc: value, sel: 0, n: jsonLength(value, ""))
+        }
+        Error { message: _ } => perform Console.print("JSON parse failed")
+    }
+
+    /// Run the complete TUI over the installed `Console`, `Terminal` and `Http` handlers.
+    export fn app() ![Console, Terminal, Http, div] =
+        match perform Http.fetch("/users/${githubUser()}/repos?per_page=30&sort=updated") {
+            Success { text } => startUi(text)
+            Error { message: message } => perform Console.print("Request failed: ${message}")
+        }
+}

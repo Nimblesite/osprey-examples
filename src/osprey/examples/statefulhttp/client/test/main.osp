@@ -1,0 +1,84 @@
+// End-to-end algebraic-effect journeys and @osprey/prop property tests for the
+// stateful HTTP TUI client (../board.osp).
+
+namespace task_board;
+
+import terminal::{Terminal, TerminalUi}
+import prop::{Gen, GenCollections}
+import prop_assert::PropAssert
+
+module TaskBoardTests {
+    fn runClient(keys) = {
+        mut serverTasks = ""
+        mut serverCount = 0
+        mut cache = ""
+        mut cursor = 0
+        mut status = "ready"
+        mut seq = 0
+        handle Model {
+            items       => cache
+            setItems s  => { cache = s }
+            sel         => cursor
+            moveSel d   => { cursor = TaskBoard::clamp(satAdd(cursor, d), TaskBoard::rowCount(cache)) }
+            flash       => status
+            setFlash m  => { status = m }
+            nextSeq     => {
+                seq = satAdd(seq, 1)
+                seq
+            }
+        }
+        handle Net {
+            fetch    => serverTasks
+            push t   => {
+                serverCount = satAdd(serverCount, 1)
+                serverTasks = "${serverTasks}#${toString(serverCount)} ${t}\n"
+            }
+        }
+        let ui = TerminalUi::runScripted(keys, fn() => {
+            perform Terminal.raw(1)
+            perform Model.setItems(perform Net.fetch())
+            TaskBoard::loop()
+        })
+        { text: ui.text, rawStates: ui.rawStates, cursor: cursor, status: status, count: serverCount }
+    }
+
+    fn inClampRange(v, hi) = match hi <= 0 {
+        true => v == 0
+        false => v >= 0 && v < hi
+    }
+
+    export fn fullBoardJourneyCase() = {
+        let out = runClient(["j", "k", "a", "a", "j", "Down", "k", "Up", "x", "r", "q"])
+        expect(out.rawStates, [1, 0])
+        expect(out.count, 2)
+        expect(out.cursor, 0)
+        expect(out.status, "refreshed from server")
+        PropAssert::hasAll(out.text, [
+            "no tasks yet", "added task from TUI #1", "added task from TUI #2",
+            "cursor on task ", " of 2", "goodbye!"
+        ])
+    }
+
+    export fn escapeAndEofQuitCase() = forEachList([["Esc"], []], fn(keys) => {
+        let out = runClient(keys)
+        expect(out.rawStates, [1, 0])
+        expect(contains(out.text, "goodbye!"), true)
+    })
+
+    export fn clampAndRowCountPropertiesCase() = {
+        let cfg = PropAssert::config(150, 7)
+        let pairGen = GenCollections::pair(Gen::intIn(-1000, 1000), Gen::intIn(-10, 200))
+        let showPair = fn(p) => "x=${p.first} hi=${p.second}"
+
+        PropAssert::holds("clamp stays in [0, max(0, hi-1)]", cfg, pairGen, showPair, fn(p) =>
+            inClampRange(TaskBoard::clamp(p.first, p.second), p.second))
+        PropAssert::holds("rowCount counts newline-terminated task rows", cfg, Gen::intIn(0, 30), fn(n) => "${n}", fn(n) =>
+            TaskBoard::rowCount(fold(range(0, n), "", fn(acc, i) => "${acc}#${toString(satAdd(i, 1))} task\n")) == n)
+        PropAssert::falsifies("planted bug: unclamped cursor fails clamp invariant", cfg, pairGen, showPair, fn(p) =>
+            inClampRange(p.first, p.second))
+    }
+}
+
+test("task board full interactive journey (add, move, clamp, refresh, quit)", TaskBoardTests::fullBoardJourneyCase)
+test("task board quits cleanly on Esc and readKey error", TaskBoardTests::escapeAndEofQuitCase)
+test("property laws: clamp bounds, rowCount accuracy and planted bug", TaskBoardTests::clampAndRowCountPropertiesCase)
