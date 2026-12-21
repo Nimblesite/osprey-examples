@@ -147,29 +147,33 @@ test("coverage.mjs enforces thresholds, rejects unmapped files and enforces mono
   });
 });
 
-test("verify-proofs.sh rejects sorry, custom axioms, missing axiom audit and passing mutants [EXAMPLES-PROOFS]", () => {
+test("verify-proofs.sh rejects sorry, native_decide, unaudited theorems, custom axioms, passing mutants and floor drops [EXAMPLES-PROOFS]", () => {
   withTempDir("proof-gate-", (dir) => {
     const stub = path.join(dir, "fake-lean.sh");
     writeFileSync(stub, [
       "#!/bin/sh",
       'grep -q "FAIL_LEAN" "$1" && exit 1',
-      'grep -q "CUSTOM_AX" "$1" && { echo "\'t\' depends on axioms: [EvilAxiom]"; exit 0; }',
+      'grep -q "CUSTOM_AX" "$1" && { echo "\'ok\' depends on axioms: [EvilAxiom]"; exit 0; }',
       'grep -q "NO_PRINT" "$1" && exit 0',
       'echo "\'ok\' does not depend on any axioms"',
       "exit 0",
       "",
     ].join("\n"));
     chmodSync(stub, 0o755);
-    const runProofs = (sub) =>
+    const runProofs = (sub, cwd = root) =>
       spawnSync("bash", [path.join(here, "verify-proofs.sh"), sub], {
+        cwd,
         env: { ...process.env, LEAN_BIN: stub },
         encoding: "utf8",
       });
 
     for (const [name, proofSrc, mutantSrc, expected] of [
-      ["sorry", "theorem bad : 1 = 2 := by sorry\n", "FAIL_LEAN\n", /forbidden sorry\/admit\/axiom/],
-      ["custom-ax", "CUSTOM_AX\n", "FAIL_LEAN\n", /unexpected axiom/],
-      ["no-audit", "NO_PRINT\n", "FAIL_LEAN\n", /missing #print axioms audit/],
+      ["sorry", "theorem bad : 1 = 2 := by sorry\n", "FAIL_LEAN\n", /forbidden sorry\/admit\/axiom\/native_decide/],
+      ["native-decide", "theorem ok : 1 = 1 := by native_decide\n", "FAIL_LEAN\n", /forbidden sorry\/admit\/axiom\/native_decide/],
+      ["no-theorem", "def ok := 1\n", "FAIL_LEAN\n", /declares no theorem or lemma/],
+      ["partial-audit", "theorem ok : 1 = 1 := rfl\ntheorem sneaky : 2 = 2 := rfl\n", "FAIL_LEAN\n", /missing #print axioms audit for: sneaky/],
+      ["custom-ax", "theorem ok : 1 = 1 := rfl\n-- CUSTOM_AX\n", "FAIL_LEAN\n", /unexpected axiom/],
+      ["no-audit", "theorem ok : 1 = 1 := rfl\n-- NO_PRINT\n", "FAIL_LEAN\n", /missing #print axioms audit for: ok/],
       ["mutant-pass", "theorem ok : 1 = 1 := rfl\n", "theorem trivial : 1 = 1 := rfl\n", /planted bug unexpectedly passed Lean/],
     ]) {
       const sub = path.join(dir, name);
@@ -179,6 +183,20 @@ test("verify-proofs.sh rejects sorry, custom axioms, missing axiom audit and pas
       const res = runProofs(sub);
       assert.notEqual(res.status, 0, name);
       assert.match(res.stdout, expected, name);
+    }
+
+    for (const [name, cfg, expected] of [
+      ["floor-drop", { formal_verification: { proofs: 5, mutants_rejected: 1, oracle_rows: 1 } }, /formal_verification\.proofs 1 < floor 5/],
+      ["missing-formal", { default_threshold: 90, projects: {} }, /missing formal_verification floors/],
+    ]) {
+      const box = path.join(dir, name);
+      mkdirSync(path.join(box, "proofs/mutants"), { recursive: true });
+      writeFileSync(path.join(box, "proofs/Case.lean"), "theorem ok : 1 = 1 := rfl\n");
+      writeFileSync(path.join(box, "proofs/mutants/Mutant.lean"), "FAIL_LEAN\n");
+      writeJson(box, "coverage-thresholds.json", cfg);
+      const res = runProofs("proofs", box);
+      assert.notEqual(res.status, 0, name);
+      assert.match(res.stderr, expected, name);
     }
   });
 });

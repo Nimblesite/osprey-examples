@@ -17,7 +17,7 @@ scripts/verify-proofs.sh
 | [`CleanArchDomain.lean`](CleanArchDomain.lean) | [`cleanarch_todo`](../src/osprey/examples/cleanarch_todo) | `order` reflexivity/antisymmetry/transitivity, `priorityFrom`/`priorityLevel` bijection, `slice` bounds & membership, `colourFrom` soundness | [`CleanArchBadPriority.lean`](mutants/CleanArchBadPriority.lean) |
 | [`TuiAndGraphics.lean`](TuiAndGraphics.lean) | [`tui`](../src/osprey/examples/tui), [`statefulhttp`](../src/osprey/examples/statefulhttp), [`graphics`](../src/osprey/examples/graphics) | `moveUp`/`moveDown`/`clamp` bounds, 22-row `winStart` viewport visibility, fixed-point `wrapTurn ∈ [0, 4096)` & `fsin ∈ [-4096, 4096]` | [`TuiWinStartOffByOne.lean`](mutants/TuiWinStartOffByOne.lean) |
 
-Every proof runs with zero `sorry`, zero `admit`, zero warnings, and a `#print axioms`
-audit allowing only Lean's standard kernel axioms (`propext`, `Classical.choice`,
-`Quot.sound`). Floors (`proofs`, `mutants_rejected`, `oracle_rows`) live in
-[`coverage-thresholds.json`](../coverage-thresholds.json) and ratchet monotonically.
+Every proof runs with zero `sorry`, zero `admit`, zero `native_decide`, zero warnings,
+and a per-theorem `#print axioms` audit allowing only Lean's standard kernel axioms
+(`propext`, `Classical.choice`, `Quot.sound`). Floors (`proofs`, `mutants_rejected`,
+`oracle_rows`) live in [`coverage-thresholds.json`](../coverage-thresholds.json) and ratchet monotonically.

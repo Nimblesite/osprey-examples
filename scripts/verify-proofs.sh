@@ -7,7 +7,7 @@
 # Usage: scripts/verify-proofs.sh [proofs_dir]
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
-dir=${1:-$here/proofs}
+dir=$(cd "${1:-$here/proofs}" && pwd)
 lean=${LEAN_BIN:-$("$here/scripts/lean-tool.sh")}
 proofs=0
 mutants=0
@@ -20,8 +20,17 @@ for file in "$dir"/*.lean; do
     [ -f "$file" ] || continue
     proofs=$((proofs + 1))
     name=$(basename "$file")
-    if grep -nE '(^|[^[:alnum:]_])(sorry|admit|axiom)([^[:alnum:]_]|$)' "$file" >/dev/null; then
-        echo "FAIL proof $name: contains forbidden sorry/admit/axiom"
+    if grep -nE '(^|[^[:alnum:]_])(sorry|admit|axiom|native_decide)([^[:alnum:]_]|$)' "$file" >/dev/null; then
+        echo "FAIL proof $name: contains forbidden sorry/admit/axiom/native_decide"
+        failed=$((failed + 1))
+        continue
+    fi
+    theorems=()
+    while IFS= read -r thm; do
+        [ -n "$thm" ] && theorems+=("$thm")
+    done < <(grep -oE '^[[:space:]]*((private|protected)[[:space:]]+)?(theorem|lemma)[[:space:]]+[A-Za-z0-9_]+' "$file" | awk '{print $NF}')
+    if [ "${#theorems[@]}" -eq 0 ]; then
+        echo "FAIL proof $name: declares no theorem or lemma"
         failed=$((failed + 1))
         continue
     fi
@@ -35,8 +44,14 @@ for file in "$dir"/*.lean; do
         failed=$((failed + 1))
         continue
     fi
-    if ! grep -qF "depends on" <<<"$out" && ! grep -qF "does not depend on any axioms" <<<"$out"; then
-        echo "FAIL proof $name: missing #print axioms audit"
+    missing_audit=""
+    for thm in "${theorems[@]}"; do
+        if ! grep -qE "'([^']*\\.)?${thm}' (depends on axioms:|does not depend on any axioms)" <<<"$out"; then
+            missing_audit="${missing_audit}${missing_audit:+, }${thm}"
+        fi
+    done
+    if [ -n "$missing_audit" ]; then
+        echo "FAIL proof $name: missing #print axioms audit for: $missing_audit"
         failed=$((failed + 1))
         continue
     fi
@@ -93,14 +108,21 @@ if [ -f "$dir/oracle/osprey.toml" ]; then
     fi
 fi
 
-if [ "$dir" = "$here/proofs" ] && [ -f "$here/coverage-thresholds.json" ]; then
+thresholds="$dir/../coverage-thresholds.json"
+if [ -f "$thresholds" ]; then
     node -e '
-        const cfg = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).formal_verification || {};
+        const cfg = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).formal_verification;
         const got = { proofs: Number(process.argv[2]), mutants_rejected: Number(process.argv[3]), oracle_rows: Number(process.argv[4]) };
-        for (const [k, min] of Object.entries(cfg)) {
+        if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) {
+            console.error("FAIL missing formal_verification floors in " + process.argv[1]);
+            process.exit(1);
+        }
+        for (const k of ["proofs", "mutants_rejected", "oracle_rows"]) {
+            const min = cfg[k];
+            if (!Number.isInteger(min) || min < 1) { console.error("FAIL formal_verification." + k + " floor invalid"); process.exit(1); }
             if (got[k] < min) { console.error("FAIL formal_verification." + k + " " + got[k] + " < floor " + min); process.exit(1); }
         }
-    ' "$here/coverage-thresholds.json" "$proofs" "$mutants" "$oracle_count" || failed=$((failed + 1))
+    ' "$thresholds" "$proofs" "$mutants" "$oracle_count" || failed=$((failed + 1))
 fi
 
 if [ "$proofs" -eq 0 ] || [ "$mutants" -lt "$proofs" ]; then

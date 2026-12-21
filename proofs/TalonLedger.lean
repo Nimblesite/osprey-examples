@@ -116,8 +116,12 @@ theorem applyTrace_conserves_money (initTotal : Nat) (st : LedgerState) (ops : L
       exact ih (applyOp st op) (applyOp_conserves_money initTotal st op h)
 
 #print axioms fromCents_toCents
+#print axioms toCents_fromCents
+#print axioms positive_iff
 #print axioms debit_overdraft_refused
+#print axioms transfer_overdraft_refused
 #print axioms transfer_conserves_money
+#print axioms applyOp_conserves_money
 #print axioms applyTrace_conserves_money
 
 #eval IO.println s!"ORACLE talon:pos(-5)={positive (fromCents (-5))}"

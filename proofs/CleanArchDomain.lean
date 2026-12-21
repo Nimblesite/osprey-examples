@@ -91,6 +91,7 @@ theorem colourFrom_some_iff (supported : List String) (c : String) :
 #print axioms order_trans_le
 #print axioms priority_roundtrip
 #print axioms priority_level_from_valid
+#print axioms priority_level_bounds
 #print axioms slice_length_le
 #print axioms slice_mem
 #print axioms colourFrom_some_iff
