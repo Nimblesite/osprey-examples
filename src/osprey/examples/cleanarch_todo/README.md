@@ -2,7 +2,7 @@
 
 Logging, validation, authorization, timing, error handling and transactions wrap every request in a business app. They are called cross-cutting concerns. In C#, the usual answer is [MediatR](https://github.com/jbogard/MediatR): a library where each concern is a pipeline behaviour class that receives a `next()` delegate it can call once.
 
-Osprey answers the same problem with a language feature. A use case asks for what it needs with an **effect**, a **handler** decides what happens,. Because the pipeline is an ordinary function, a handler can run it again: one handler retries a request, another answers the same request for three different users.
+Osprey answers the same problem with a language feature. A use case asks for what it needs with an **effect**, and a **handler** decides what happens. Because the pipeline is an ordinary function, a handler can run it again: one handler retries a request, another answers the same request for three different users.
 
 This example is a port of the todo app in [jasontaylordev/CleanArchitecture](https://github.com/jasontaylordev/CleanArchitecture) (MIT, see [NOTICE.md](NOTICE.md)). It has the same requests, validation messages, routes and status codes, in half the code, plus four what-if uses the C# template does not have.
 
@@ -32,24 +32,17 @@ osprey test src/osprey/examples/cleanarch_todo/test --memory=gc
 osprey test src/osprey/examples/cleanarch_todo/test --memory=arc
 ```
 
-Expected from each: `# tests=104 passed=104 failed=0 skipped=0`.
+Expected from each: `# tests=107 passed=107 failed=0 skipped=0` (104 end-to-end use-case tests plus 3 `@osprey/prop` property suites with planted-bug checks).
 
-`make test ONLY=cleanarch_todo` runs both with coverage, and CI runs the same pair.
-
-The same suite builds for WebAssembly and runs under Node's WASI. Every test
-gives the same answer there as it does natively:
+Run the 22 executable doc examples and Lean 4 domain proofs ([CleanArchDomain.lean](../../../../proofs/CleanArchDomain.lean)):
 
 ```bash
-osprey src/osprey/examples/cleanarch_todo/test --target=wasm32 --compile -o todo-tests.wasm
+make test ONLY=cleanarch_todo
+osprey src/osprey/examples/cleanarch_todo --doctests
+scripts/verify-proofs.sh
 ```
 
-```bash
-node scripts/wasm/wasm-smoke.mjs todo-tests.wasm
-```
-
-Expected: the same 104 `ok` lines, then `# tests=104 passed=104 failed=0 skipped=0`. Only
-`edge_server.osp` opens a socket, and the tests do not compile it, so nothing they build needs
-a capability WASI lacks.
+`make test ONLY=cleanarch_todo` runs both memory backends with coverage and doctests, and CI enforces the coverage ratchet. The test suite also compiles to WebAssembly (`--target=wasm32`) because only `edge_server.osp` opens a socket.
 
 ## MediatR is redundant
 

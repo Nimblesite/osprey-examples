@@ -105,7 +105,7 @@ run_suite() {
 fetch_ast_td() {
     mkdir -p "$here/target/osprey" "$here/target/ast-map/probes" || return 1
     if [ -n "${OSPREY_AST:-}" ]; then
-        cp "$OSPREY_AST" "$here/target/osprey/ast.td" || return 1
+        [ "$OSPREY_AST" -ef "$here/target/osprey/ast.td" ] || cp "$OSPREY_AST" "$here/target/osprey/ast.td" || return 1
     elif [ ! -s "$here/target/osprey/ast.td" ]; then
         local tag
         tag=$(tr -d '[:space:]' < "$here/scripts/osprey-version") || return 1
@@ -134,6 +134,13 @@ ast_map() {
     fi
 }
 
+# Run `osprey --doctests` and verify every doc example passes with a nonzero count.
+run_doctests() {
+    local dir=$1 out
+    out=$("$osprey" "$dir" --doctests --quiet 2>&1) || { printf '%s\n' "$out"; return 1; }
+    grep -E '^doctests: [1-9][0-9]* passed, 0 failed$' <<<"$out" || { printf '%s\n' "$out"; return 1; }
+}
+
 cleanarch_todo() {
     for m in gc arc; do
         if [ "$mode" != run ]; then
@@ -144,6 +151,9 @@ cleanarch_todo() {
             check "cleanarch_todo suite [$m]" run_suite "$examples/cleanarch_todo/test" "$m" cleanarch_todo
         fi
     done
+    if [ "$mode" != build ]; then
+        check "cleanarch_todo doctests" run_doctests "$examples/cleanarch_todo"
+    fi
 }
 
 # The Git CMS API journey under GC and ARC, serving a stand-in for Osprey Native's editor build [CMS-E2E].
@@ -156,9 +166,15 @@ cms_journey() {
 }
 
 cms() {
-    if [ "$mode" != run ]; then
-        for m in gc arc; do check "cms builds [$m]" builds "$examples/cms" "$m" cms; done
-    fi
+    for m in gc arc; do
+        if [ "$mode" != run ]; then
+            check "cms builds [$m]" builds "$examples/cms" "$m" cms
+            check "cms suite builds [$m]" prebuild_suite "$examples/cms/test" "$m"
+        fi
+        if [ "$mode" != build ]; then
+            check "cms suite [$m]" run_suite "$examples/cms/test" "$m" cms
+        fi
+    done
     if [ "$mode" != build ]; then
         check "cms API journey [gc, arc]" cms_journey
     fi
@@ -185,7 +201,10 @@ handlers() {
             done
         done
     done
-    for m in gc arc; do
+    for ext in osp ospml; do
+        golden_program "handlers open-rows.${ext}" "$examples/handlers/open-rows.$ext" "$examples/handlers/open-rows.expectedoutput" ownership "handlers_open-rows_${ext}"
+    done
+    for m in gc arc ownership; do
         if [ "$mode" != run ]; then check "handlers staging-scope.osp builds [$m]" builds "$examples/handlers/staging-scope.osp" "$m" handlers_staging_scope; fi
         if [ "$mode" != build ]; then check "handlers staging-scope.osp runs [$m]" expect_bin "$(bin_of handlers_staging_scope "$m")" "static=1 dynamic=1"; fi
     done
@@ -210,7 +229,7 @@ check_words_arc_leaks() {
 }
 
 profiling() {
-    for m in gc arc; do
+    for m in gc arc ownership; do
         if [ "$mode" != run ]; then
             for p in busy words; do check "profiling $p.osp builds [$m]" builds "$examples/profiling/$p.osp" "$m" "profiling_$p"; done
         fi
@@ -224,8 +243,12 @@ profiling() {
 }
 
 projects() {
-    for m in gc arc; do
+    for m in gc arc ownership; do
         golden_program "four_flavors" "$examples/projects/four_flavors" "$examples/projects/four_flavors/expectedoutput" "$m" four_flavors
+    done
+    for m in gc arc; do
+        if [ "$mode" != run ]; then check "four_flavors suite builds [$m]" prebuild_suite "$examples/projects/four_flavors/test" "$m"; fi
+        if [ "$mode" != build ]; then check "four_flavors suite [$m]" run_suite "$examples/projects/four_flavors/test" "$m" four_flavors; fi
     done
 }
 
@@ -237,12 +260,16 @@ statefulhttp_journey() {
 }
 
 statefulhttp() {
-    if [ "$mode" != run ]; then
-        for m in gc arc; do
+    for m in gc arc; do
+        if [ "$mode" != run ]; then
             check "statefulhttp server builds [$m]" builds "$examples/statefulhttp/server.osp" "$m" statefulhttp_server
             check "statefulhttp client builds [$m]" builds "$examples/statefulhttp/client" "$m" statefulhttp_client
-        done
-    fi
+            check "statefulhttp client suite builds [$m]" prebuild_suite "$examples/statefulhttp/client/test" "$m"
+        fi
+        if [ "$mode" != build ]; then
+            check "statefulhttp client suite [$m]" run_suite "$examples/statefulhttp/client/test" "$m" statefulhttp_client
+        fi
+    done
     if [ "$mode" != build ]; then
         check "statefulhttp HTTP E2E [gc, arc]" statefulhttp_journey
     fi
@@ -267,6 +294,9 @@ talon() {
             check "talon backend golden [$m]" run_talon_golden "$(bin_of talon_backend "$m")"
         fi
     done
+    if [ "$mode" != build ]; then
+        check "talon backend doctests" run_doctests "$examples/talon/backend/test"
+    fi
 }
 
 run_tensor_generate() {
@@ -308,9 +338,15 @@ tensor_backends() {
 }
 
 tui() {
-    if [ "$mode" != run ]; then
-        for m in gc arc; do check "tui api_browser.osp builds [$m]" builds "$examples/tui" "$m" tui; done
-    fi
+    for m in gc arc; do
+        if [ "$mode" != run ]; then
+            check "tui api_browser.osp builds [$m]" builds "$examples/tui" "$m" tui
+            check "tui suite builds [$m]" prebuild_suite "$examples/tui/test" "$m"
+        fi
+        if [ "$mode" != build ]; then
+            check "tui suite [$m]" run_suite "$examples/tui/test" "$m" tui
+        fi
+    done
 }
 
 mkdir -p "$out"

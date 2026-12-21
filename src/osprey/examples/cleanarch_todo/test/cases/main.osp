@@ -108,3 +108,6 @@ test("matrix: each item fix branch equals an independent run", WhatIfMatrixCases
 test("matrix: a request no fix rewrites answers alike in every branch", WhatIfMatrixCases::untouchedRequestsAnswerAlikeCase)
 test("matrix: each plan branch equals an independent query", WhatIfMatrixCases::planBranchesMatchIndependentQueriesCase)
 test("matrix: plan flags follow every page shape", WhatIfMatrixCases::planFlagsFollowEveryShapeCase)
+test("property laws: TodoDomain::order reflexivity, antisymmetry, transitivity and planted bug", PropCases::orderingLawsCase)
+test("property laws: TodoDomain::slice bounds and priority bijection across Int64", PropCases::sliceAndPriorityLawsCase)
+test("property laws: TodoDomain::colourFrom soundness and blank fallback", PropCases::colourLawsCase)

@@ -24,4 +24,4 @@ OSPREY_ARC_DEBUG=1 ./words
 ```
 
 `OSPREY_ARC_DEBUG=2` also lists every object still alive, by kind.
-`src/toolchain/crates/osprey-cli/tests/profiling_examples.rs` holds both claims.
+`make test ONLY=profiling` checks both programs under GC, ARC (asserting `0 live objects`) and compile-time ownership (`--memory=ownership`).

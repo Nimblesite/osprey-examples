@@ -63,12 +63,10 @@ fn planPage(answers, at) = match planAnswer(answers, at) {
 fn planRows(answers, at) = planPage(answers, at).rows
 
 /// The row titles / ids / count the `at`th branch answered, in answer order.
-fn planTitles(answers, at) = mapList(planRows(answers, at), fn(row) => row.title)
-
+fn planField(answers, at, pick) = mapList(planRows(answers, at), pick)
+fn planTitles(answers, at) = planField(answers, at, fn(row) => row.title)
 fn planTitlesAre(report, branch, expected) = structuralEquals(planTitles(report.settled, branch), expected)
-
-fn planIds(answers, at) = mapList(planRows(answers, at), fn(row) => row.id)
-
+fn planIds(answers, at) = planField(answers, at, fn(row) => row.id)
 fn planIdsAre(report, branch, expected) = structuralEquals(planIds(report.settled, branch), expected)
 
 fn planCount(answers, at) = length(planRows(answers, at))

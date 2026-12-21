@@ -30,6 +30,7 @@ if (!checkout || reports.length === 0) {
 const config = JSON.parse(readFileSync(thresholdsPath, "utf8"));
 const floor = Number(config.default_threshold ?? 90);
 const projects = config.projects ?? {};
+const formal = config.formal_verification ?? null;
 const owned = ["src/osprey/examples"];
 const failures = [];
 if (!(floor >= 80 && floor <= 100)) {
@@ -41,6 +42,13 @@ if (Object.keys(projects).length === 0) {
 for (const [project, threshold] of Object.entries(projects)) {
   if (!(threshold >= floor && threshold <= 100)) {
     failures.push(`${project}: threshold ${threshold}% is below default_threshold ${floor}%`);
+  }
+}
+if (formal !== null) {
+  for (const key of ["proofs", "mutants_rejected", "oracle_rows"]) {
+    if (!Number.isInteger(formal[key]) || formal[key] < 1) {
+      failures.push(`formal_verification.${key} must be an integer >= 1`);
+    }
   }
 }
 
@@ -58,6 +66,14 @@ if (baselinePath) {
         failures.push(`${project}: threshold ${baseThreshold}% was removed (thresholds only ratchet up)`);
       } else if (Number(projects[project]) < Number(baseThreshold)) {
         failures.push(`${project}: threshold ${projects[project]}% is below baseline ${baseThreshold}% (thresholds only ratchet up)`);
+      }
+    }
+    if (baseline.formal_verification) {
+      for (const [key, baseCount] of Object.entries(baseline.formal_verification)) {
+        const cur = Number(formal?.[key] ?? -1);
+        if (cur < Number(baseCount)) {
+          failures.push(`formal_verification.${key} ${cur} is below baseline ${baseCount} (thresholds only ratchet up)`);
+        }
       }
     }
   }

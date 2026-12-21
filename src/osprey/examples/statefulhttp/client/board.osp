@@ -1,0 +1,119 @@
+// Pure algebraic-effects task board UI for the stateful HTTP client.
+// `tui.osp` wires real HTTP and terminal handlers; `test/` drives full client
+// journeys and @osprey/prop invariants with deterministic handlers.
+
+namespace task_board;
+
+import terminal::{Console, Terminal, TerminalUi}
+
+/// Handler-owned client view state.
+effect Model {
+    /// Read the cached task list exactly as last fetched.
+    items: fn() -> string
+    /// Replace the cached task list with `text`.
+    setItems: fn(string) -> Unit
+    /// Read the selected row index.
+    sel: fn() -> int
+    /// Move the cursor by `delta`, clamped to the list bounds.
+    moveSel: fn(int) -> Unit
+    /// Read the one-line status message.
+    flash: fn() -> string
+    /// Replace the one-line status message with `text`.
+    setFlash: fn(string) -> Unit
+    /// Take the next client-side sequence number for an added task.
+    nextSeq: fn() -> int
+}
+
+/// Network operations against the stateful HTTP server.
+effect Net {
+    /// Fetch the current task list from the server.
+    fetch: fn() -> string
+    /// Send `body` to the server as a new task.
+    push: fn(string) -> Unit
+}
+
+/// Session diagnostics log.
+effect Diag {
+    /// Append one diagnostic line — every request lands in /tmp/osprey_tui.log.
+    log: fn(string) -> Unit
+}
+
+module TaskBoard {
+    fn rule() = TerminalUi::dim("  ------------------------------------------")
+
+    fn rows(text) = match split(text, "\n") {
+        Success { value } => value
+        Error { message: _ } => List()
+    }
+
+    /// Visible row count of a newline-terminated task list.
+    export fn rowCount(text) = match length(text) {
+        0 => 0
+        _ => satSub(listLength(rows(text)), 1)
+    }
+
+    /// Highlight the selected row by inverting its `#N ` prefix.
+    export fn highlight(text, sel) = match replace(text, "#${toString(satAdd(sel, 1))} ", TerminalUi::invert(" #${toString(satAdd(sel, 1))} ")) {
+        Success { value } => value
+        Error { message: _ } => text
+    }
+
+    fn cursorLine(text, sel) = match rowCount(text) {
+        0 => TerminalUi::dim("  (no tasks yet — press 'a' to add one)")
+        _ => TerminalUi::dim("  cursor on task ") + TerminalUi::cyan("#${toString(satAdd(sel, 1))}") + TerminalUi::dim(" of ${toString(rowCount(text))}")
+    }
+
+    /// Full screen frame rendered from the current model.
+    export fn screen(text, sel, msg) =
+        "\e[?25l\e[2J\e[H\n" +
+        TerminalUi::bold(TerminalUi::cyan("  OSPREY task board")) + TerminalUi::dim("   live @ http://127.0.0.1:8080") + "\n" +
+        rule() + "\n\n" +
+        highlight(text, sel) + "\n" +
+        cursorLine(text, sel) + "\n" +
+        rule() + "\n" +
+        TerminalUi::dim("  j/k move    a add    r refresh    q quit") + "\n  " +
+        TerminalUi::yellow(msg)
+
+    /// Clamp cursor index `x` into `[0, max(0, hi - 1)]`.
+    export fn clamp(x, hi) = max(0, min(x, max(0, satSub(hi, 1))))
+
+    fn draw() ![Console, Model] =
+        perform Console.print(screen(perform Model.items(), perform Model.sel(), perform Model.flash()))
+
+    fn refresh() ![Net, Model] = {
+        perform Model.setItems(perform Net.fetch())
+        perform Model.setFlash("refreshed from server")
+    }
+
+    fn addTask() ![Net, Model] = {
+        let n = perform Model.nextSeq()
+        perform Net.push("task from TUI #${toString(n)}")
+        perform Model.setItems(perform Net.fetch())
+        perform Model.setFlash("added task from TUI #${toString(n)}")
+    }
+
+    fn step(delta) ![Console, Terminal, Net, Model, div] = {
+        perform Model.moveSel(delta)
+        loop()
+    }
+
+    fn continueAfter(_done) ![Console, Terminal, Net, Model, div] = loop()
+
+    fn dispatch(key) ![Console, Terminal, Net, Model, div] = match key {
+        "q" | "Esc"   => TerminalUi::finish("  goodbye!")
+        "j" | "Down"  => step(1)
+        "k" | "Up"    => step(satSub(0, 1))
+        "r"     => continueAfter(refresh())
+        "a"     => continueAfter(addTask())
+        _       => loop()
+    }
+
+    /// Run the interactive render/keystroke loop over the installed handlers.
+    export fn loop() ![Console, Terminal, Net, Model, div] = {
+        draw()
+        match perform Terminal.readKey() {
+            Success { value } => dispatch(value)
+            Error { message: _ } => TerminalUi::finish("  goodbye!")
+        }
+    }
+}

@@ -57,7 +57,7 @@ fn mxRequests() = [
 /// What an independent run of `ask` answers for `principal` over `store`.
 fn mxAlone(principal, store, ask) = TodoHarness::request(principal, 1, store, ask).settled
 
-fn mxAuthzProbe(principal, store, ask) = TodoHarness::probed(principal, store, WhoMayRun { request: ask })
+fn mxAuthzProbe(principal, store, ask) = authzWithSeeds(principal, store, ask)
 fn mxAdminProbe(store, question) = TodoHarness::probed(TodoHarness::admin(), store, question)
 
 /// Two values render alike. `structuralEquals` does not decide a `Result`, and

@@ -20,6 +20,7 @@ obj/
 # Laid from the registry by scripts/osprey-packages.sh, never edited here
 /src/osprey/packages/express/
 /src/osprey/packages/json/
+/src/osprey/packages/prop/
 /src/osprey/packages/.lock
 
 # Laid here by Osprey Native: the Talon app and the CMS editor, which build on these examples

@@ -1,0 +1,108 @@
+// End-to-end algebraic-effect journeys and @osprey/prop property tests for the
+// TUI GitHub API browser (../browser.osp). Swaps live HTTPS and terminal I/O
+// for deterministic handlers without modifying one line of UI logic.
+
+namespace api_browser;
+
+import terminal::TerminalUi
+import prop::{Gen, GenCollections}
+import prop_assert::PropAssert
+
+module TuiTests {
+    fn reposJson() = "[{\"name\":\"osprey\",\"stargazers_count\":420,\"language\":\"Osprey\"},{\"name\":\"deslop\",\"stargazers_count\":99,\"language\":\"Rust\"}]"
+    fn rootTreeJson() = "[{\"name\":\"src\",\"type\":\"dir\",\"size\":0,\"path\":\"src\"},{\"name\":\"README.md\",\"type\":\"file\",\"size\":128,\"path\":\"README.md\"}]"
+    fn srcTreeJson() = "[{\"name\":\"main.osp\",\"type\":\"file\",\"size\":64,\"path\":\"src/main.osp\"}]"
+
+    fn mockFetch(path) = match path {
+        "/users/MelbourneDeveloper/repos?per_page=30&sort=updated" => Success { value: reposJson() }
+        "/repos/MelbourneDeveloper/osprey/contents" => Success { value: rootTreeJson() }
+        "/repos/MelbourneDeveloper/osprey/contents/src" => Success { value: srcTreeJson() }
+        "/repos/MelbourneDeveloper/deslop/contents" => Error { message: "404 not found" }
+        _ => Error { message: "unexpected path: ${path}" }
+    }
+
+    fn mockRaw(path) = match path {
+        "/repos/MelbourneDeveloper/osprey/contents/src/main.osp" => Success { value: "fn main() = print(\"hi\")" }
+        "/repos/MelbourneDeveloper/osprey/contents/README.md" => Error { message: "raw fetch error" }
+        _ => Error { message: "unexpected raw: ${path}" }
+    }
+
+    fn runSession(keys, fetchFn, rawFn) = {
+        handle Http {
+            fetch path => fetchFn(path)
+            fetchRaw path => rawFn(path)
+        }
+        TerminalUi::runScripted(keys, Browser::app)
+    }
+
+    export fn fullNavigationJourneyCase() = {
+        let keys = [
+            "Up", "Down", "Down", "k", "j", "Up",
+            "Enter", "Enter", "Enter", "x", "Esc",
+            "Down", "Enter", "x", "u",
+            "Down", "Enter", "x", "q"
+        ]
+        let out = runSession(keys, mockFetch, mockRaw)
+        expect(out.rawStates, [1, 0])
+        PropAssert::hasAll(out.text, [
+            "osprey", "deslop", "FILES", "src/main.osp",
+            "fn main() = print(\"hi\")", "Could not read README.md",
+            "Could not open /", "Goodbye!"
+        ])
+    }
+
+    export fn errorPathsJourneyCase() = {
+        let scenarios = [
+            { out: runSession([], fn(_) => Error { message: "offline" }, mockRaw), raw: [], needle: "Request failed: offline" },
+            { out: runSession([], fn(_) => Success { value: "not-json" }, mockRaw), raw: [], needle: "JSON parse failed" },
+            { out: runSession(["Enter", "x", "Esc"], fn(p) => match p {
+                "/repos/MelbourneDeveloper/osprey/contents" => Success { value: "{" }
+                _ => mockFetch(p)
+            }, mockRaw), raw: [1, 0], needle: "Could not read /" },
+            { out: runSession([], mockFetch, mockRaw), raw: [1, 0], needle: "Goodbye!" },
+            { out: runSession(["Enter"], mockFetch, mockRaw), raw: [1, 0], needle: "Goodbye!" }
+        ]
+        forEachList(scenarios, fn(s) => {
+            expect(s.out.rawStates, s.raw)
+            expect(contains(s.out.text, s.needle), true)
+        })
+    }
+
+    export fn loaderAndViewportCase() = {
+        PropAssert::hasAll(Browser::loaderFrame(17), ["Talking to GitHub", "O S P R E Y", "api.github.com"])
+        expect(Browser::winStart(0, 10), 0)
+        expect(Browser::winStart(5, 35), 0)
+        expect(Browser::winStart(20, 35), 9)
+        expect(Browser::winStart(34, 35), 13)
+        expect(Browser::contentsPath("osprey", ""), "/repos/MelbourneDeveloper/osprey/contents")
+        expect(Browser::contentsPath("osprey", "src"), "/repos/MelbourneDeveloper/osprey/contents/src")
+    }
+
+    export fn cursorAndViewportPropertiesCase() = {
+        let cfg = PropAssert::config(150, 42)
+        let pairGen = Gen::flatMap(Gen::intIn(1, 200), fn(n) =>
+            Gen::map(Gen::intIn(0, satSub(n, 1)), fn(sel) => GenCollections::Pair { first: sel, second: n }))
+        let showPair = fn(p) => "sel=${p.first} n=${p.second}"
+
+        PropAssert::holds("moveUp/moveDown stay in [0, n-1]", cfg, pairGen, showPair, fn(p) => {
+            let u = Browser::moveUp(p.first)
+            let d = Browser::moveDown(p.first, p.second)
+            u >= 0 && u <= p.first && d >= p.first && d < p.second
+        })
+        PropAssert::holds("winStart keeps cursor inside 22-row viewport", cfg, pairGen, showPair, fn(p) => {
+            let first = Browser::winStart(p.first, p.second)
+            first >= 0 && first <= p.first && p.first < min(satAdd(first, 22), p.second)
+        })
+        PropAssert::holdsInt("wavePos stays in [0, 36]", cfg, 0, 10000, fn(f) => {
+            let pos = Browser::wavePos(f)
+            pos >= 0 && pos <= 36
+        })
+        PropAssert::falsifies("planted bug: winStart + 1 breaks viewport invariant", cfg, pairGen, showPair, fn(p) =>
+            satAdd(Browser::winStart(p.first, p.second), 1) <= p.first)
+    }
+}
+
+test("full interactive navigation journey across repos, dirs, files and errors", TuiTests::fullNavigationJourneyCase)
+test("network, JSON, directory and readKey failure paths recover cleanly", TuiTests::errorPathsJourneyCase)
+test("loader frames, viewport scrolling and contents paths", TuiTests::loaderAndViewportCase)
+test("property laws: cursor bounds, 22-row viewport visibility, wave bounds and planted bug", TuiTests::cursorAndViewportPropertiesCase)

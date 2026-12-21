@@ -7,132 +7,14 @@
 //  Keys:  j / k  move selection      a  add a task      r  refresh
 //         q / Esc  quit
 //
-//  This is the CLIENT half of the state showcase. Just like the server, the
-//  TUI keeps ALL of its view state inside an effect handler: the `Model` effect
-//  owns the cached task list, the cursor and a flash message, and every
-//  keystroke mutates them by `perform`ing — handler-owned client state. The
-//  render loop is recursion (Osprey has no loop keyword); each keystroke
-//  tail-calls the next frame. Swap the handlers in `main` and the same UI runs
-//  against a mock server with no change to the logic below.
+//  All view logic lives in `board.osp` (`task_board::TaskBoard`). This entry
+//  installs the real HTTP, terminal, console, model and diagnostics handlers.
 // ============================================================================
 
 namespace task_board;
 
-import terminal::{Console, Terminal, TerminalUi}
+import terminal::{Console, Terminal}
 
-// ---- view state (handler-owned), the server, the terminal, the screen ------
-effect Model {
-    /// Read the cached task list exactly as last fetched.
-    items: fn() -> string
-    /// Replace the cached task list with `text`.
-    setItems: fn(string) -> Unit
-    /// Read the selected row index.
-    sel: fn() -> int
-    /// Move the cursor by `delta`, clamped to the list bounds.
-    moveSel: fn(int) -> Unit
-    /// Read the one-line status message.
-    flash: fn() -> string
-    /// Replace the one-line status message with `text`.
-    setFlash: fn(string) -> Unit
-    /// Take the next client-side sequence number for an added task.
-    nextSeq: fn() -> int
-}
-effect Net {
-    /// Fetch the current task list from the server.
-    fetch: fn() -> string
-    /// Send `body` to the server as a new task.
-    push: fn(string) -> Unit
-}
-effect Diag {
-    /// Append one diagnostic line — every request lands in /tmp/osprey_tui.log.
-    log: fn(string) -> Unit
-}
-
-fn rule() = TerminalUi::dim("  ------------------------------------------")
-
-
-// ---- list helpers (the cached text is split into rows for rendering) --------
-fn rows(text) = match split(text, "\n") {
-    Success { value } => value
-    Error { message: _ } => List()
-}
-
-// The server's list ends with a trailing newline, so the final split piece is
-// empty; the visible row count drops it.
-fn rowCount(text) = match length(text) {
-    0 => 0
-    _ => satSub(listLength(rows(text)), 1)
-}
-
-// Highlight the selected row by inverting its "#N " prefix (the server numbers
-// tasks from 1). Pure string rewriting — no list indexing.
-fn highlight(text, sel) = match replace(text, "#${toString(satAdd(sel, 1))} ", TerminalUi::invert(" #${toString(satAdd(sel, 1))} ")) {
-    Success { value } => value
-    Error { message: _ } => text
-}
-
-fn cursorLine(text, sel) = match rowCount(text) {
-    0 => TerminalUi::dim("  (no tasks yet — press 'a' to add one)")
-    _ => TerminalUi::dim("  cursor on task ") + TerminalUi::cyan("#${toString(satAdd(sel, 1))}") + TerminalUi::dim(" of ${toString(rowCount(text))}")
-}
-
-// ---- the screen: a pure string built from the current model -----------------
-fn screen(text, sel, msg) =
-    "\e[?25l\e[2J\e[H\n" +
-    TerminalUi::bold(TerminalUi::cyan("  OSPREY task board")) + TerminalUi::dim("   live @ http://127.0.0.1:8080") + "\n" +
-    rule() + "\n\n" +
-    highlight(text, sel) + "\n" +
-    cursorLine(text, sel) + "\n" +
-    rule() + "\n" +
-    TerminalUi::dim("  j/k move    a add    r refresh    q quit") + "\n  " +
-    TerminalUi::yellow(msg)
-
-// ---- selection movement (pure) ----------------------------------------------
-fn clamp(x, hi) = max(0, min(x, max(0, satSub(hi, 1))))
-
-// ---- the render / input loop (recursion stands in for a while-loop) ---------
-fn draw() ![Console, Model] =
-    perform Console.print(screen(perform Model.items(), perform Model.sel(), perform Model.flash()))
-
-fn refresh() ![Net, Model] = {
-    perform Model.setItems(perform Net.fetch())
-    perform Model.setFlash("refreshed from server")
-}
-
-fn addTask() ![Net, Model] = {
-    let n = perform Model.nextSeq()
-    perform Net.push("task from TUI #${toString(n)}")
-    perform Model.setItems(perform Net.fetch())
-    perform Model.setFlash("added task from TUI #${toString(n)}")
-}
-
-fn loop() ![Console, Terminal, Net, Model, div] = {
-    draw()
-    match perform Terminal.readKey() {
-        Success { value } => dispatch(value)
-        Error { message: _ } => TerminalUi::finish("  goodbye!")
-    }
-}
-
-fn dispatch(key) ![Console, Terminal, Net, Model, div] = match key {
-    "q" | "Esc"   => TerminalUi::finish("  goodbye!")
-    "j" | "Down"  => step(1)
-    "k" | "Up"    => step(satSub(0, 1))
-    "r"     => continueAfter(refresh())
-    "a"     => continueAfter(addTask())
-    _       => loop()
-}
-
-fn step(delta) ![Console, Terminal, Net, Model, div] = {
-    perform Model.moveSel(delta)
-    loop()
-}
-
-// Run an effectful action, then re-enter the loop (sequences a Unit action
-// before the recursive call without a statement-level side effect in `match`).
-fn continueAfter(_done) ![Console, Terminal, Net, Model, div] = loop()
-
-// ---- INTERPRETATION: the only place real I/O and client state live ---------
 fn diagFile() = "/tmp/osprey_tui.log"
 fn baseUrl() = "http://127.0.0.1:8080"
 
@@ -148,8 +30,7 @@ fn readFree(h) = {
 }
 
 // A FRESH client per request — a reused client can wedge after a server-side
-// connection reset, which is exactly the "GET failed" symptom. Each attempt and
-// its outcome is appended to the log file via the Diag effect.
+// connection reset. Each attempt and its outcome is logged via Diag.
 fn httpFetch() = {
     let c = (httpCreateClient(baseUrl(), 5000) ?: -1)
     let out = match httpGetResponse(c, "/", "") {
@@ -191,7 +72,7 @@ fn main() = {
         items       => cache
         setItems s  => { cache = s }
         sel         => cursor
-        moveSel d   => { cursor = clamp(satAdd(cursor, d), rowCount(cache)) }
+        moveSel d   => { cursor = TaskBoard::clamp(satAdd(cursor, d), TaskBoard::rowCount(cache)) }
         flash       => status
         setFlash m  => { status = m }
         nextSeq     => {
@@ -213,5 +94,5 @@ fn main() = {
     }
     perform Terminal.raw(1)
     perform Model.setItems(perform Net.fetch())
-    loop()
+    TaskBoard::loop()
 }

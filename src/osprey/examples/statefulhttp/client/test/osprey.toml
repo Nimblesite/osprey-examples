@@ -1,0 +1,11 @@
+[project]
+name = "task-board-tests"
+source_roots = [".", "../board.osp", "../../../tui/shared", "../../../../packages/prop/src", "../../../../../../scripts/prop_assert.osp"]
+default_namespace = "task_board"
+entry = "main.osp"
+
+[modules]
+allow_wildcard_imports = false
+
+[lints]
+redundant-annotation = "deny"

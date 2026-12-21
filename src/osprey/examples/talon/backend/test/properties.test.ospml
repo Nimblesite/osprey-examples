@@ -1,0 +1,125 @@
+// Property-based verification and stateful model checking for Talon Bank
+// using `@osprey/prop` ([VERIFY-FALSIFY]).
+namespace bank
+
+import prop::Gen
+import prop::GenCollections
+import prop::Prop
+
+module PropertyCases
+    cfg () = Prop::Config(trials = 150, seed = 11, streamBytes = 192, shrinkBudget = 250, budgetMs = 0)
+
+    expectPassed (label, outcome) = match outcome
+        Prop::Passed _ => Pass
+        Prop::Vacuous _ => Fail(reason = "${label}: vacuous property")
+        Prop::Falsified c => Fail(reason = "${label}: falsified at ${c.witness}")
+
+    expectFalsified (label, outcome) = match outcome
+        Prop::Falsified _ => Pass
+        Prop::Passed _ => Fail(reason = "${label}: planted bug was not caught")
+        Prop::Vacuous _ => Fail(reason = "${label}: vacuous property")
+
+    both (first, second) = match first
+        Pass => second
+        Fail reason => Fail(reason = reason)
+        Skip why => Skip(why = why)
+
+    // --- 1. Money representation & formatting laws over all Int64 boundaries ---
+    validShow cents =
+        rendered = Money::show (Money::fromCents cents)
+        prefixOk = match cents < 0
+            true => startsWith rendered "-$"
+            false => startsWith rendered "$"
+        parts = split rendered "." ?: []
+        tail = listGet (parts, 1) ?: ""
+        prefixOk && listLength parts == 2 && length tail == 2
+
+    export moneyPropertiesCase () =
+        roundtrip = expectPassed ("Money::toCents (fromCents c) == c", Prop::check (cfg (), Gen::intBoundary, \c => "${c}", \c =>
+            Money::toCents (Money::fromCents c) == c && Money::positive (Money::fromCents c) == (c > 0)))
+        shown = expectPassed ("Money::show always formats sign and two cent digits", Prop::check (cfg (), Gen::intBoundary, \c => "${c}", validShow))
+        both (roundtrip, shown)
+
+    // --- 2. Typed JSON encoder always produces valid parseable JSON ---
+    jsonRoundtrips text =
+        encoded = Json::obj (Json::strField "v" text)
+        match jsonParse encoded
+            Error _ => false
+            Success doc =>
+                got = jsonGet doc "v" ?: ""
+                _freed = jsonFree doc ?: 0
+                match contains text "\0"
+                    true => true
+                    false => got == text
+
+    export jsonPropertiesCase () =
+        quoted = expectPassed ("Json::strField round-trips through jsonParse", Prop::check (cfg (), GenCollections::stringBoundary, \s => s, jsonRoundtrips))
+        accGen = GenCollections::triple (Gen::intIn (1, 999), GenCollections::stringBoundary, Gen::intIn (0, 10000000))
+        accValid = expectPassed ("Accounts::json produces parseable JSON matching fields", Prop::check (cfg (), accGen, \t => "${t.first}", \t =>
+            doc = Accounts::json (Account(id = t.first, owner = t.second, balance = t.third))
+            match jsonParse doc
+                Error _ => false
+                Success parsed =>
+                    ok = (jsonGet parsed "cents" ?: "") == "${t.third}" && (jsonGet parsed "balance" ?: "") == Money::show (Money::fromCents t.third)
+                    _freed = jsonFree parsed ?: 0
+                    ok))
+        both (quoted, accValid)
+
+    // --- 3. Stateful bank ledger model checking: conservation of money ---
+    type LedgerOp = DepositA int | DepositB int | DebitA int | TransferAB int | TransferBA int
+
+    type LedgerState =
+        a : int
+        b : int
+        credited : int
+        debited : int
+
+    applyOp (st, op) = match op
+        DepositA amt => match Accounts::movable amt
+            true => LedgerState(a = satAdd (st.a, amt), b = st.b, credited = satAdd (st.credited, amt), debited = st.debited)
+            false => st
+        DepositB amt => match Accounts::movable amt
+            true => LedgerState(a = st.a, b = satAdd (st.b, amt), credited = satAdd (st.credited, amt), debited = st.debited)
+            false => st
+        DebitA amt => match Accounts::movable amt && st.a >= amt
+            true => LedgerState(a = satSub (st.a, amt), b = st.b, credited = st.credited, debited = satAdd (st.debited, amt))
+            false => st
+        TransferAB amt => match Accounts::movable amt && st.a >= amt
+            true => LedgerState(a = satSub (st.a, amt), b = satAdd (st.b, amt), credited = st.credited, debited = st.debited)
+            false => st
+        TransferBA amt => match Accounts::movable amt && st.b >= amt
+            true => LedgerState(a = satAdd (st.a, amt), b = satSub (st.b, amt), credited = st.credited, debited = st.debited)
+            false => st
+
+    buggyTransfer (st, op) = match op
+        TransferAB amt => match Accounts::movable amt && st.a >= amt
+            true => LedgerState(a = st.a, b = satAdd (st.b, amt), credited = st.credited, debited = st.debited)
+            false => st
+        _ => applyOp (st, op)
+
+    opGen () = GenCollections::oneOf [
+        Gen::map (Gen::intIn (-50, 500), \x => DepositA x),
+        Gen::map (Gen::intIn (-50, 500), \x => DepositB x),
+        Gen::map (Gen::intIn (-50, 500), \x => DebitA x),
+        Gen::map (Gen::intIn (-50, 500), \x => TransferAB x),
+        Gen::map (Gen::intIn (-50, 500), \x => TransferBA x)]
+
+    showOp op = match op
+        DepositA n => "DepA(${n})"
+        DepositB n => "DepB(${n})"
+        DebitA n => "DebA(${n})"
+        TransferAB n => "XferAB(${n})"
+        TransferBA n => "XferBA(${n})"
+
+    conservesMoney (initTotal, st) =
+        st.a >= 0 && st.b >= 0 && satAdd (satAdd (st.a, st.b), st.debited) == satAdd (initTotal, st.credited)
+
+    export ledgerConservationCase () =
+        init = LedgerState(a = 1000, b = 500, credited = 0, debited = 0)
+        ok = expectPassed ("bank ledger conserves money and prevents overdrafts", Prop::checkModel (
+            cfg (), 12, init, init, opGen (), applyOp, applyOp,
+            \(m, s) => m.a == s.a && m.b == s.b && conservesMoney (1500, s), showOp))
+        planted = expectFalsified ("planted bug: transfer that creates money is caught", Prop::checkModel (
+            cfg (), 12, init, init, opGen (), applyOp, buggyTransfer,
+            \(m, s) => m.a == s.a && m.b == s.b && conservesMoney (1500, s), showOp))
+        both (ok, planted)

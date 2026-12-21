@@ -1,0 +1,11 @@
+[project]
+name = "api-browser-tests"
+source_roots = [".", "../browser.osp", "../shared", "../../../packages/prop/src", "../../../../../scripts/prop_assert.osp"]
+default_namespace = "api_browser"
+entry = "main.osp"
+
+[modules]
+allow_wildcard_imports = false
+
+[lints]
+redundant-annotation = "deny"

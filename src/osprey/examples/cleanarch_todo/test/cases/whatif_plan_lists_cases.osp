@@ -37,6 +37,11 @@ fn wideBoundary(count, last, hasNext, colour) = {
     answers
 }
 
+fn numberedViews(prefix, ids, doneId) = mapList(range(0, length(ids)) |> toList, fn(i) => {
+    let id = listGet(ids, i) ?: 0
+    itemView(id, "${prefix}${toString(satAdd(i, 1))}", id == doneId)
+})
+
 /// The page plan across several lists and for the anonymous party ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
 module WhatIfPlanListsCases {
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT] rows spread over three lists (4, 5 and 6
@@ -51,11 +56,9 @@ module WhatIfPlanListsCases {
         let one = probePage(admin, store, 1)
         let two = probePage(admin, store, 2)
         let three = probePage(admin, store, 3)
-        // list 1 sorted a1(1),a2(3),a3(2 done),a4(4), N=4; list 2 sorted b1(2),b2(1),b3(4),b4(3 done),b5(5), N=5;
-        // list 3 sorted c1(2),c2(3),c3(1),c4(5),c5(6),c6(4 done), N=6: (1,5) five rows hasNext true, (2,5) the sixth
-        let a = [itemView(1, "a1", false), itemView(3, "a2", false), itemView(2, "a3", true), itemView(4, "a4", false)]
-        let b = [itemView(2, "b1", false), itemView(1, "b2", false), itemView(4, "b3", false), itemView(3, "b4", true), itemView(5, "b5", false)]
-        let c5 = [itemView(2, "c1", false), itemView(3, "c2", false), itemView(1, "c3", false), itemView(5, "c4", false), itemView(6, "c5", false)]
+        let a = numberedViews("a", [1, 3, 2, 4], 2)
+        let b = numberedViews("b", [2, 1, 4, 3, 5], 3)
+        let c5 = numberedViews("c", [2, 3, 1, 5, 6], 0)
         let c6 = [itemView(4, "c6", true)]
         TodoHarness::settledAs([
             { run: one, reply: planWhole(a, 4) },

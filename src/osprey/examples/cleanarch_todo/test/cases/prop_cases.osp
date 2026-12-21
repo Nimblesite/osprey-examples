@@ -1,0 +1,57 @@
+// Property-based specification tests for Clean Architecture Todo domain rules
+// using `@osprey/prop` ([VERIFY-FALSIFY]).
+
+namespace todo;
+
+import prop::{Gen, GenCollections}
+import prop_assert::PropAssert
+
+module PropCases {
+    export fn orderingLawsCase() = {
+        let cfg = PropAssert::config(150, 23)
+        let pairGen = GenCollections::pair(Gen::intIn(-10000, 10000), Gen::intIn(-10000, 10000))
+        let showPair = fn(p) => "${p.first},${p.second}"
+        PropAssert::holds("order is reflexive and antisymmetric", cfg, pairGen, showPair, fn(p) =>
+            TodoDomain::order(p.first, p.first) == 0 &&
+            TodoDomain::order(p.first, p.second) == satSub(0, TodoDomain::order(p.second, p.first)))
+
+        let tripleGen = GenCollections::triple(Gen::intIn(-50, 50), Gen::intIn(-50, 50), Gen::intIn(-50, 50))
+        PropAssert::holds("order is transitive", cfg, tripleGen, fn(t) => "${t.first},${t.second},${t.third}", fn(t) =>
+            match TodoDomain::order(t.first, t.second) <= 0 && TodoDomain::order(t.second, t.third) <= 0 {
+                true => TodoDomain::order(t.first, t.third) <= 0
+                false => true
+            })
+        PropAssert::falsifies("planted bug: non-antisymmetric comparator is caught", cfg, pairGen, showPair, fn(p) =>
+            (if p.first <= p.second { -1 } else { 1 }) == satSub(0, if p.second <= p.first { -1 } else { 1 }))
+    }
+
+    export fn sliceAndPriorityLawsCase() = {
+        let cfg = PropAssert::config(150, 23)
+        let sliceGen = GenCollections::triple(GenCollections::listOf(12, Gen::intIn(0, 99)), Gen::intIn(-5, 15), Gen::intIn(-5, 15))
+        PropAssert::holds("slice length matches clipped bounds", cfg, sliceGen, fn(t) => "len=${listLength(t.first)}", fn(t) => {
+            let out = TodoDomain::slice(t.first, t.second, t.third)
+            let from = max(0, t.second)
+            let to = min(t.third, listLength(t.first))
+            let expectedLen = match to > from { true => satSub(to, from) false => 0 }
+            listLength(out) == expectedLen && listLength(out) <= listLength(t.first)
+        })
+        PropAssert::holdsInt("priorityFrom/priorityLevel bijection on 0..3", cfg, 0, 3, fn(n) =>
+            TodoDomain::priorityLevel(TodoDomain::priorityFrom(n)) == n)
+        PropAssert::holdsInt("priorityFrom defaults out-of-range to 0", cfg, -1000, 1000, fn(n) => {
+            let level = TodoDomain::priorityLevel(TodoDomain::priorityFrom(n))
+            match n >= 1 && n <= 3 { true => level == n false => level == 0 }
+        })
+    }
+
+    export fn colourLawsCase() = {
+        let cfg = PropAssert::config(150, 23)
+        let supported = TodoDomain::supportedColours()
+        let colourGen = GenCollections::oneOf([Gen::elementOf(supported), Gen::elementOf(["", "#000000", "#HotPink", "red", "#FFFFFF"])])
+        PropAssert::holds("colourFrom accepts iff code is supported", cfg, colourGen, fn(c) => c, fn(c) => match TodoDomain::colourFrom(c) {
+            Success { value } => value.code == c && listContains(supported, c)
+            Error { message: _ } => !listContains(supported, c)
+        })
+        PropAssert::holds("colourOr defaults blank strings to grey", cfg, Gen::elementOf(["", " ", "   ", "\t"]), fn(s) => s, fn(s) =>
+            TodoDomain::colourOr(s, TodoDomain::grey()) == TodoDomain::grey())
+    }
+}

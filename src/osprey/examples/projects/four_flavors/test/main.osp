@@ -1,0 +1,52 @@
+// Property-based verification across all four Osprey syntax flavors
+// (Units Default, Tax Python, Rounding ML, Pricing TypeScript).
+
+namespace shop;
+
+import prop::{Gen, GenCollections}
+import prop_assert::PropAssert
+
+module FourFlavorsTests {
+    fn safePrice(d) = try Pricing::price(d) ?: -1
+    fn safeNearest(step, v) = try Rounding::nearest(step, v) ?: -1
+
+    export fn goldenAndUnitValuesCase() = {
+        expect(Units::cents(0), 0)
+        expect(Units::cents(7), 700)
+        expect(try Tax::with_tax(700) ?: -1, 770)
+        expect(safeNearest(5, 774), 770)
+        expect(safePrice(0), 0)
+        expect(safePrice(7), 770)
+        expect(safePrice(10), 1100)
+    }
+
+    export fn roundingPropertiesCase() = {
+        let cfg = PropAssert::config(200, 31)
+        let pairGen = GenCollections::pair(Gen::intIn(1, 100), Gen::intIn(0, 100000))
+        let showPair = fn(p) => "step=${p.first} v=${p.second}"
+
+        PropAssert::holds("nearest divides, stays <= v, gap < step and is idempotent", cfg, pairGen, showPair, fn(p) => {
+            let r = safeNearest(p.first, p.second)
+            let rem = try r % p.first ?: 1
+            rem == 0 && r <= p.second && satSub(p.second, r) < p.first && safeNearest(p.first, r) == r
+        })
+        PropAssert::falsifies("planted bug: rounding up violates nearest <= v", cfg, pairGen, showPair, fn(p) =>
+            satAdd(p.second, try p.second % p.first ?: 0) <= p.second)
+    }
+
+    export fn pricingPropertiesCase() = {
+        let cfg = PropAssert::config(200, 31)
+        PropAssert::holdsInt("price is non-negative and a multiple of 5", cfg, 0, 1000000, fn(d) => {
+            let p = safePrice(d)
+            p >= 0 && (try p % 5 ?: 1) == 0 && p <= satMul(d, 110)
+        })
+        let monoGen = Gen::flatMap(Gen::intIn(0, 500000), fn(a) =>
+            Gen::map(Gen::intIn(a, 500000), fn(b) => GenCollections::Pair { first: a, second: b }))
+        PropAssert::holds("price is monotonic", cfg, monoGen, fn(p) => "${p.first}<=${p.second}", fn(p) =>
+            safePrice(p.first) <= safePrice(p.second))
+    }
+}
+
+test("four-flavor pipeline exact values across Default, Python, ML and TypeScript modules", FourFlavorsTests::goldenAndUnitValuesCase)
+test("Rounding::nearest divisibility, bounds, idempotence and planted bug", FourFlavorsTests::roundingPropertiesCase)
+test("Pricing::price non-negativity, 5-cent alignment and monotonicity", FourFlavorsTests::pricingPropertiesCase)
