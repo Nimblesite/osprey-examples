@@ -151,7 +151,7 @@ module WhatIfCases {
         let retried = TodoHarness::contested(loneRival, seeds, ask)
         let lost = TodoHarness::contested(namedRivals, seeds, ask)
         expect(retried.settled, updatedOk())
-        expect(retried.events, [TodoItemCompleted { itemId: 1, listId: 1, title: "Milk" }])
+        expectCompleted(retried, 1, 1, "Milk")
         expect(retried.items, [TodoHarness::seedItem(1, 1, "Milk", true)])
         checkAll("three lost attempts publish nothing and leave the item as it was", [
             length(lost.events) == 0,

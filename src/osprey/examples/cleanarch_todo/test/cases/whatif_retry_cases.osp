@@ -383,8 +383,8 @@ module WhatIfRetryCases {
         let four = retryAsked(fourNamedRivals, seeds, ask)
         let five = retryAsked(fiveNamedRivals, seeds, ask)
         forEachList([three, four, five], retryExpectGaveUp)
-        expect(two.events, [TodoItemCompleted { itemId: 1, listId: 1, title: "Milk" }])
-        expect(bread.events, [TodoItemCompleted { itemId: 2, listId: 1, title: "Bread" }])
+        expectCompleted(two, 1, 1, "Milk")
+        expectCompleted(bread, 2, 1, "Bread")
         let exhausted = [three, four, five]
         TodoHarness::holds("the flip publishes exactly once, and never when every attempt loses", listConcat([
             retryDoneOf(none.items, 1), retryDoneOf(one.items, 1), retryDoneOf(two.items, 1),

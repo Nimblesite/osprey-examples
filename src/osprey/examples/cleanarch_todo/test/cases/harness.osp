@@ -41,6 +41,7 @@ let unauthorizedReply = Error { message: Unauthorized }
 
 fn settledReply(run, reply) = { run: run, reply: reply }
 fn settledId(run, id) = settledReply(run, createdId(id))
+fn expectCompleted(run, id, listId, title) = expect(run.events, [TodoItemCompleted { itemId: id, listId: listId, title: title }])
 
 /// The rule texts, verbatim.
 let emptyTitleProblem = "'Title' must not be empty."

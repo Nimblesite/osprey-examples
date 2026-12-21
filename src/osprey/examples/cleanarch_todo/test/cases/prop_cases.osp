@@ -35,9 +35,9 @@ module PropCases {
             let expectedLen = match to > from { true => satSub(to, from) false => 0 }
             listLength(out) == expectedLen && listLength(out) <= listLength(t.first)
         })
-        PropAssert::holds("priorityFrom/priorityLevel bijection on 0..3", cfg, Gen::intIn(0, 3), fn(n) => "${n}", fn(n) =>
+        PropAssert::holdsInt("priorityFrom/priorityLevel bijection on 0..3", cfg, 0, 3, fn(n) =>
             TodoDomain::priorityLevel(TodoDomain::priorityFrom(n)) == n)
-        PropAssert::holds("priorityFrom defaults out-of-range to 0", cfg, Gen::intIn(-1000, 1000), fn(n) => "${n}", fn(n) => {
+        PropAssert::holdsInt("priorityFrom defaults out-of-range to 0", cfg, -1000, 1000, fn(n) => {
             let level = TodoDomain::priorityLevel(TodoDomain::priorityFrom(n))
             match n >= 1 && n <= 3 { true => level == n false => level == 0 }
         })

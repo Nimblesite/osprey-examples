@@ -72,7 +72,7 @@ module TaskBoardTests {
 
         PropAssert::holds("clamp stays in [0, max(0, hi-1)]", cfg, pairGen, showPair, fn(p) =>
             inClampRange(TaskBoard::clamp(p.first, p.second), p.second))
-        PropAssert::holds("rowCount counts newline-terminated task rows", cfg, Gen::intIn(0, 30), fn(n) => "${n}", fn(n) =>
+        PropAssert::holdsInt("rowCount counts newline-terminated task rows", cfg, 0, 30, fn(n) =>
             TaskBoard::rowCount(fold(range(0, n), "", fn(acc, i) => "${acc}#${toString(satAdd(i, 1))} task\n")) == n)
         PropAssert::falsifies("planted bug: unclamped cursor fails clamp invariant", cfg, pairGen, showPair, fn(p) =>
             inClampRange(p.first, p.second))

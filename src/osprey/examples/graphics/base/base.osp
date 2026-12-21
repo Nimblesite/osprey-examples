@@ -38,75 +38,45 @@ module SceneBase {
 
     fn wave(p, c, a) = { period: p, centre: c, amplitude: a }
 
-    fn buildScene(foldX, foldY, zoom, spin, colour, glow, panX, panY) =
-        SceneMath::sceneMotion(foldX, foldY, zoom, spin, colour, glow, panX, panY)
-
     /// Kali. Coprime fold periods keep the figure from repeating.
-    fn originalMotion() = buildScene(
+    fn originalMotion() = SceneMath::motionFrom([
         wave(27000, 4055, 1105), wave(37000, 3768, 1064), wave(41000, 4300, 1350),
-        Turn { period: 73000, wrapped: false }, Turn { period: 19000, wrapped: false },
         wave(11000, 1150, 720), wave(53000, 0, 700), wave(61000, 0, 620)
-    )
+    ], Turn { period: 73000, wrapped: false }, Turn { period: 19000, wrapped: false })
 
-    /// Kali's grade, in thousandths.
-    fn originalLook(slot) =
-        match slot {
-            8 => 3600
-            9 => 85
-            10 => 450
-            11 => 420
-            12 => 90
-            13 => 6
-            14 => 3000
-            15 => 1450
-            16 => 300
-            17 => 720
-            18 => 24000
-            _ => 0
-        }
+    fn lookFrom(pairs, fallback, slot) = foldList(pairs, fallback, fn(found, entry) =>
+        match entry.slot == slot { true => entry.val false => found })
+
+    fn originalLook(slot) = lookFrom([
+        { slot: 8, val: 3600 }, { slot: 9, val: 85 }, { slot: 10, val: 450 }, { slot: 11, val: 420 },
+        { slot: 12, val: 90 }, { slot: 13, val: 6 }, { slot: 14, val: 3000 }, { slot: 15, val: 1450 },
+        { slot: 16, val: 300 }, { slot: 17, val: 720 }, { slot: 18, val: 24000 }
+    ], 0, slot)
 
     /// Midnight Opal. Long periods keep the motion close to one composed form.
-    fn opalMotion() = buildScene(
+    fn opalMotion() = SceneMath::motionFrom([
         wave(83000, 4055, 30), wave(107000, 4525, 24), wave(47000, 4250, 180),
-        SceneMath::oscillation(wave(89000, 0, 70), 0), Turn { period: 558000, wrapped: true },
         wave(13000, 2700, 260), wave(97000, 170, 40), wave(127000, -110, 35)
-    )
+    ], SceneMath::oscillation(wave(89000, 0, 70), 0), Turn { period: 558000, wrapped: true })
 
     /// Opal is a fixed composition: only its dynamic range is tunable here.
-    fn opalLook(slot) =
-        match slot {
-            8 => 4000
-            9 => 71
-            10 => 110
-            16 => 380
-            18 => 16000
-            _ => 0
-        }
+    fn opalLook(slot) = lookFrom([
+        { slot: 8, val: 4000 }, { slot: 9, val: 71 }, { slot: 10, val: 110 },
+        { slot: 16, val: 380 }, { slot: 18, val: 16000 }
+    ], 0, slot)
 
     /// The character: slow pendulum lean and breathing rim light.
-    fn characterMotion() = buildScene(
+    fn characterMotion() = SceneMath::motionFrom([
         wave(31000, 3300, 240), wave(43000, 3100, 200), wave(17000, 4300, 120),
-        SceneMath::oscillation(wave(9000, 0, 60), 0), Turn { period: 23000, wrapped: false },
         wave(5000, 3200, 700), wave(13000, 80, 90), wave(19000, 120, 70)
-    )
+    ], SceneMath::oscillation(wave(9000, 0, 60), 0), Turn { period: 23000, wrapped: false })
 
     /// The character's grade, including the two slots only it reads.
-    fn characterLook(slot) =
-        match slot {
-            8 => 5200
-            9 => 130
-            10 => 900
-            11 => 950
-            12 => 550
-            13 => 20
-            14 => 9000
-            15 => 1250
-            16 => 280
-            17 => 450
-            18 => 12000
-            19 => 1600
-            _ => 110
-        }
+    fn characterLook(slot) = lookFrom([
+        { slot: 8, val: 5200 }, { slot: 9, val: 130 }, { slot: 10, val: 900 }, { slot: 11, val: 950 },
+        { slot: 12, val: 550 }, { slot: 13, val: 20 }, { slot: 14, val: 9000 }, { slot: 15, val: 1250 },
+        { slot: 16, val: 280 }, { slot: 17, val: 450 }, { slot: 18, val: 12000 }, { slot: 19, val: 1600 }
+    ], 110, slot)
 
     fn pushMotion(win, motion, t, slot) =
         match listGet(motion, slot) {

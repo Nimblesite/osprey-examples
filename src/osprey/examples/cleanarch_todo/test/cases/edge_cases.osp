@@ -109,13 +109,14 @@ module EdgeCases {
             contains(paged.partialBody, "\"hasPreviousPage\":false"),
             contains(paged.partialBody, "\"hasNextPage\":false")
         ])
+        let statusRow = fn(label, method, path, body, code) => { label: label, method: method, path: path, body: body, code: code }
         forEachList([
-            { label: "unknown route 404", method: "GET", path: "/api/Nope", body: "", code: 404 },
-            { label: "list detail route 404", method: "PATCH", path: "/api/TodoLists/UpdateDetail/1", body: "{}", code: 404 },
-            { label: "item purge route 404", method: "POST", path: "/api/TodoItems/purge", body: "", code: 404 },
-            { label: "extra segment 404", method: "GET", path: "/api/TodoLists/1/extra", body: "", code: 404 },
-            { label: "unsupported verb 405", method: "PATCH", path: listsRoute, body: "", code: 405 },
-            { label: "non-numeric id 400", method: "DELETE", path: "/api/TodoLists/notanumber", body: "", code: 400 }
+            statusRow("unknown route 404", "GET", "/api/Nope", "", 404),
+            statusRow("list detail route 404", "PATCH", "/api/TodoLists/UpdateDetail/1", "{}", 404),
+            statusRow("item purge route 404", "POST", "/api/TodoItems/purge", "", 404),
+            statusRow("extra segment 404", "GET", "/api/TodoLists/1/extra", "", 404),
+            statusRow("unsupported verb 405", "PATCH", listsRoute, "", 405),
+            statusRow("non-numeric id 400", "DELETE", "/api/TodoLists/notanumber", "", 400)
         ], fn(row) => statusIs(row.label, adminRoute(row.method, row.path, row.body), row.code))
     }
 }

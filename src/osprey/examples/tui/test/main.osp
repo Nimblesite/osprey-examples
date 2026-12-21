@@ -93,7 +93,7 @@ module TuiTests {
             let first = Browser::winStart(p.first, p.second)
             first >= 0 && first <= p.first && p.first < min(satAdd(first, 22), p.second)
         })
-        PropAssert::holds("wavePos stays in [0, 36]", cfg, Gen::intIn(0, 10000), fn(f) => "${f}", fn(f) => {
+        PropAssert::holdsInt("wavePos stays in [0, 36]", cfg, 0, 10000, fn(f) => {
             let pos = Browser::wavePos(f)
             pos >= 0 && pos <= 36
         })

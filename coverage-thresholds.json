@@ -8,11 +8,11 @@
     "src/osprey/examples/projects/four_flavors/src": 98,
     "src/osprey/examples/projects/four_flavors/test": 98,
     "src/osprey/examples/statefulhttp/client": 93,
-    "src/osprey/examples/statefulhttp/client/test": 92,
+    "src/osprey/examples/statefulhttp/client/test": 98,
     "src/osprey/examples/talon/backend/domain": 98,
     "src/osprey/examples/talon/backend/test": 92,
     "src/osprey/examples/tui": 96,
-    "src/osprey/examples/tui/test": 92
+    "src/osprey/examples/tui/test": 94
   },
   "formal_verification": {
     "proofs": 5,

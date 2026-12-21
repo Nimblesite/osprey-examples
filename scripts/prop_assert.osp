@@ -2,7 +2,7 @@
 
 namespace prop_assert;
 
-import prop::{Prop}
+import prop::{Gen, Prop}
 
 module PropAssert {
     /// Deterministic test configuration with zero wall-clock flake (`budgetMs: 0`).
@@ -25,6 +25,10 @@ module PropAssert {
     /// Assert `pred` holds across every generated input from `gen`.
     export fn holds(label, cfg, gen, show, pred) =
         verify(label, Prop::check(cfg, gen, show, pred), false)
+
+    /// Assert `pred` holds across every integer generated in `[lo, hi]`.
+    export fn holdsInt(label, cfg, lo, hi, pred) =
+        verify(label, Prop::check(cfg, Gen::intIn(lo, hi), fn(n) => "${n}", pred), false)
 
     /// Assert a planted bug is falsified and shrunk by `Prop::check`.
     export fn falsifies(label, cfg, gen, show, pred) =

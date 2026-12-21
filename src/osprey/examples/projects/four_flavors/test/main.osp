@@ -36,7 +36,7 @@ module FourFlavorsTests {
 
     export fn pricingPropertiesCase() = {
         let cfg = PropAssert::config(200, 31)
-        PropAssert::holds("price is non-negative and a multiple of 5", cfg, Gen::intIn(0, 1000000), fn(d) => "${d}", fn(d) => {
+        PropAssert::holdsInt("price is non-negative and a multiple of 5", cfg, 0, 1000000, fn(d) => {
             let p = safePrice(d)
             p >= 0 && (try p % 5 ?: 1) == 0 && p <= satMul(d, 110)
         })

@@ -105,7 +105,7 @@ run_suite() {
 fetch_ast_td() {
     mkdir -p "$here/target/osprey" "$here/target/ast-map/probes" || return 1
     if [ -n "${OSPREY_AST:-}" ]; then
-        cp "$OSPREY_AST" "$here/target/osprey/ast.td" || return 1
+        [ "$OSPREY_AST" -ef "$here/target/osprey/ast.td" ] || cp "$OSPREY_AST" "$here/target/osprey/ast.td" || return 1
     elif [ ! -s "$here/target/osprey/ast.td" ]; then
         local tag
         tag=$(tr -d '[:space:]' < "$here/scripts/osprey-version") || return 1

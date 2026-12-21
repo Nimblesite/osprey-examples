@@ -38,11 +38,14 @@ module SceneMath {
     export fn oscillation(spec, offset) =
         Wave { period: spec.period, centre: spec.centre, amplitude: spec.amplitude, offset: offset }
 
-    export fn sceneMotion(foldX, foldY, zoom, spin, colour, glow, panX, panY) = [
-        oscillation(foldX, 0), oscillation(foldY, quarterTurn()), oscillation(zoom, 0),
-        spin, colour,
-        oscillation(glow, 0), oscillation(panX, 0), oscillation(panY, quarterTurn())
-    ]
+    export fn motionFrom(waves, spin, colour) = {
+        let waveAt = fn(i, off) => oscillation(listGet(waves, i) ?: { period: 1, centre: 0, amplitude: 0 }, off)
+        [
+            waveAt(0, 0), waveAt(1, quarterTurn()), waveAt(2, 0),
+            spin, colour,
+            waveAt(3, 0), waveAt(4, 0), waveAt(5, quarterTurn())
+        ]
+    }
 
     export fn sample(motion, t) = match motion {
         Wave { period, centre, amplitude, offset } =>
