@@ -24,7 +24,7 @@ module PropertyCases
         Fail reason => Fail(reason = reason)
         Skip why => Skip(why = why)
 
-    // --- 1. Money representation & formatting laws over all Int64 boundaries ---
+    (** Money representation & formatting laws over all Int64 boundaries. *)
     validShow cents =
         rendered = Money::show (Money::fromCents cents)
         prefixOk = match cents < 0
@@ -40,7 +40,7 @@ module PropertyCases
         shown = expectPassed ("Money::show always formats sign and two cent digits", Prop::check (cfg (), Gen::intBoundary, \c => "${c}", validShow))
         both (roundtrip, shown)
 
-    // --- 2. Typed JSON encoder always produces valid parseable JSON ---
+    (** Typed JSON encoder always produces valid parseable JSON. *)
     jsonRoundtrips text =
         encoded = Json::obj (Json::strField "v" text)
         match jsonParse encoded
@@ -65,7 +65,7 @@ module PropertyCases
                     ok))
         both (quoted, accValid)
 
-    // --- 3. Stateful bank ledger model checking: conservation of money ---
+    (** Stateful bank ledger model checking: conservation of money. *)
     type LedgerOp = DepositA int | DepositB int | DebitA int | TransferAB int | TransferBA int
 
     type LedgerState =
