@@ -57,7 +57,9 @@ theorem price_monotone (d₁ d₂ : Nat) (h : d₁ ≤ d₂) : price d₁ ≤ pr
 #print axioms nearest_gap_lt
 #print axioms nearest_idempotent
 #print axioms price_dvd_five
+#print axioms price_zero
 #print axioms price_seven
+#print axioms price_exact
 #print axioms price_monotone
 
 #eval for d in [0, 1, 7, 10, 42, 999] do

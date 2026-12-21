@@ -1,7 +1,7 @@
 /-
 Formal verification of TUI navigation & viewport visibility invariants
 (`src/osprey/examples/tui/browser.osp`, `src/osprey/examples/statefulhttp/client/board.osp`)
-and fixed-point trigonometry bounds (`src/osprey/examples/graphics/base/base.osp`).
+and fixed-point trigonometry bounds (`src/osprey/examples/graphics/base/math.osp`).
 Kernel-checked without gaps or custom axioms.
 -/
 
@@ -107,6 +107,7 @@ theorem fsin_bounds (a : Int) :
 
 #print axioms moveUp_bounds
 #print axioms moveDown_bounds
+#print axioms clamp_zero
 #print axioms clamp_bounds
 #print axioms winStart_viewport_visible
 #print axioms wrapTurn_bounds

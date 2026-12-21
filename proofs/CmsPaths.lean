@@ -106,6 +106,7 @@ theorem safePath_contained_in_roots (roots : List (List Char)) (p : List Char)
 #print axioms safeChar_not_shell_meta
 #print axioms safePath_bounded_length
 #print axioms safePath_no_shell_meta
+#print axioms visibleSegment_not_dot_or_empty
 #print axioms safePath_no_hidden_or_traversal
 #print axioms safePath_contained_in_roots
 

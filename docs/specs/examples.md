@@ -14,7 +14,7 @@ The AST map ([AST-COMPARE-MAP], its [README](../../src/osprey/examples/ast_map/R
 
 `proofs/` holds kernel-checked Lean 4.25.0 proofs for the pure domain and security boundaries of the examples (`TalonLedger.lean`, `CmsPaths.lean`, `FourFlavorsPricing.lean`, `CleanArchDomain.lean`, `TuiAndGraphics.lean`), paired with one planted-bug mutant per proof in `proofs/mutants/` and a differential conformance oracle in `proofs/oracle/`. `scripts/verify-proofs.sh` (using `scripts/lean-tool.sh` pinned by SHA-256) verifies:
 
-1. Every proof module passes Lean 4 with zero `sorry`, zero `admit`, zero warnings, and a `#print axioms` audit permitting only standard kernel axioms (`propext`, `Classical.choice`, `Quot.sound`).
+1. Every proof module declares at least one theorem, passes Lean 4 with zero `sorry`, zero `admit`, zero `native_decide`, zero warnings, and audits every declared theorem with `#print axioms` permitting only standard kernel axioms (`propext`, `Classical.choice`, `Quot.sound`).
 2. Every planted-bug mutant is rejected by Lean 4 (non-zero exit).
 3. The real compiled Osprey production modules (`proofs/oracle/`) match Lean's `#eval` output of the proved definitions byte for byte under GC and ARC.
 4. Proof, mutant, and oracle row counts meet `formal_verification` floors in `coverage-thresholds.json`.
