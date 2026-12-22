@@ -1,6 +1,6 @@
 # Osprey graphics examples
 
-> The host builds and runs below use osprey's Apple and Windows build scripts, so they run from an [osprey](https://github.com/Nimblesite/osprey) checkout: its `make` targets clone this repository into `target/downstream/osprey-examples` and pass `OSPREY_REPO`. `make test` here checks the Osprey side of each with the released compiler.
+> The host builds and runs below use osprey's Apple and Windows build scripts, so they run from an [osprey](https://github.com/Nimblesite/osprey) checkout: its `make` targets clone this repository into `target/downstream/osprey-examples` and pass `OSPREY_REPO`. `make test` here runs the Osprey side of each with the released compiler: 600 frames against [`headless/bridge.c`](headless/bridge.c), which has no window or GPU and prints the shader slots, compared with a golden under GC and ARC.
 
 Three real-time scenes — `kali`, `opal`, `character` — where Osprey runs the
 scene and the GPU is the rasteriser. Osprey opens the window, reads the clock,
@@ -35,6 +35,7 @@ flowchart TB
 ```
 base/base.osp              the only host: fixed-point trig, motion + look tables
 kali|opal|character/       one osprey.toml + one two-line scene.osp each
+headless/                  the ABI with no window or GPU, for `make test`
 ospgfx_abi.h               the one C declaration of the Osprey-facing ABI:
                            slot count, both scales, uniform block, validation
 base.metal                 macOS shader library: 3 named fragment entries

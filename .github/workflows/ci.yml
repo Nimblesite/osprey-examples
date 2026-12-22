@@ -157,7 +157,7 @@ jobs:
           osprey=$(scripts/osprey-compiler.sh)
           case "$SHARD" in
             suites) examples=(cleanarch_todo talon tui) ;;
-            programs) examples=(ast_map handlers profiling projects tensor_backends) ;;
+            programs) examples=(ast_map graphics handlers profiling projects tensor_backends) ;;
             apps) examples=(cms statefulhttp) ;;
             all) examples=() ;;
             *) echo "unknown shard: $SHARD" >&2; exit 2 ;;

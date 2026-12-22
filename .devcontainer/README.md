@@ -1,6 +1,6 @@
 # Osprey Examples development container
 
-This repository shares the single Linux CI image `ghcr.io/nimblesite/osprey-devcontainer:amd64`, built from the `shared` stage of [Nimblesite/osprey/.devcontainer/Dockerfile](https://github.com/Nimblesite/osprey/blob/main/.devcontainer/Dockerfile) and shared across `osprey`, `osprey-packages`, `osprey-native`, `osprey-examples`, and `perception`. Nothing is installed after the container starts.
+This repository shares one Linux development image `ghcr.io/nimblesite/osprey-devcontainer:amd64`, built from the `shared` stage of [Nimblesite/osprey/.devcontainer/Dockerfile](https://github.com/Nimblesite/osprey/blob/main/.devcontainer/Dockerfile) and shared across `osprey`, `osprey-packages`, `osprey-native`, `osprey-examples`, and `perception`. Nothing is installed after the container starts.
 
 ## Open it
 
