@@ -30,18 +30,17 @@ apt_packages() {
 # (Nimblesite/osprey#852). While "$@" runs, the registry's name points here and socat passes its connections on
 # through the proxy. Fetched packages stay in the store, so nothing needs this afterwards.
 with_registry() {
-  local proxy=${HTTPS_PROXY:-${https_proxy:-}} registry=packages-api.ospreylang.dev auth='' hosts relay status=0
+  local proxy=${HTTPS_PROXY:-${https_proxy:-}} registry=packages-api.ospreylang.dev auth='' hosts status=0
   if [ -z "$proxy" ] || curl --noproxy '*' -s -o /dev/null -m 5 "https://$registry/v1/packages"; then "$@"; return; fi
-  apt_packages socat
+  apt_packages socat procps
   proxy=${proxy#*://} proxy=${proxy%%/*}
   case "$proxy" in *@*) auth=,proxyauth=${proxy%@*} proxy=${proxy##*@} ;; esac
   hosts=$(cat /etc/hosts)
   printf '%s\n127.0.0.1 %s\n' "$hosts" "$registry" | as_root tee /etc/hosts >/dev/null
   as_root socat TCP-LISTEN:443,bind=127.0.0.1,reuseaddr,fork "PROXY:${proxy%:*}:$registry:443,proxyport=${proxy##*:}$auth" &
-  relay=$!
   sleep 1
   "$@" || status=$?
-  as_root kill "$relay" || true
+  as_root pkill -f "^socat TCP-LISTEN:443,bind=127.0.0.1" || true
   printf '%s\n' "$hosts" | as_root tee /etc/hosts >/dev/null
   return "$status"
 }
