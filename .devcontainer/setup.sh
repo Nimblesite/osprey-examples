@@ -87,8 +87,12 @@ rust() {
   command -v rustup >/dev/null || session_path "${CARGO_HOME:-$HOME/.cargo}/bin"
   grep -q "^$version-" <<<"$(rustup toolchain list)" ||
     rustup toolchain install "$version" --profile minimal --component clippy,rustfmt --no-self-update
-  cargo --version >/dev/null 2>&1 || rustup default "$version"
+  # The cloud machine's own default is older.
+  rustup default "$version"
 }
+
+# A cloud machine's edited configuration files stay as they are: a package that would ask about one stops the setup.
+printf 'force-confdef\nforce-confold\n' | as_root tee /etc/dpkg/dpkg.cfg.d/keep-configuration >/dev/null
 
 apt_packages clang llvm libssl-dev libsqlite3-dev pkg-config git-lfs zstd
 node_24
