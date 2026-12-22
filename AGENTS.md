@@ -36,6 +36,7 @@
 - 🔒 [Repository settings](.github/repository-settings.json) record the AgentPMO GitHub settings. The default branch requires an up-to-date pull request and the `CI` check.
 - 🌿 Work on one feature branch at a time. Never push directly to `main`. Own opened PRs until green and merged.
 - 🏷️ TMC names = repo + harness + number (`OspreyExamplesAntigravity1`)
+- 🚧 **All agents are the gate ([RELEASE-SIGN-OFF]).** Every agent is officially RESPONSIBLE for regressions and for any weakening of verification, whoever wrote them. Nothing merges for a release or gets tagged without every agent's sign-off on that exact commit, never fewer than 2 ([release skill](.agents/skills/release/SKILL.md))
 - 🚢 **One pusher:** only the holder of the TMC lock `captain:osprey-examples` pushes (`/submit-pr`); everyone else commits locally and sends it the SHA. ❌ subagents, linked worktrees, git hooks
 - 🔄 **[TMC-SYNC]:** read TMC every turn and at least every 5 minutes (a loop, also while waiting on CI). Your `plan` says `<skill> <step>: <what> @ <SHA>`; on finishing a step send the captain `STEP <skill>/<step> <name> PASS|FAIL|DONE @ <SHA>`. The captain's plan is the process state (`current_task` = `<step> | open: <jobs> | next: <step>`); joining mid-way → claim an `open:` job and start. Only the captain moves the group on with `GO <skill>/<step> @ <SHA>`
 - 🤖 Legwork → pi: ALWAYS `zai/glm-5.4`. You launched it, you own its output: fix whatever it breaks
