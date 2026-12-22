@@ -50,7 +50,7 @@ function runCoverage(thresholds, reports, baseline = null) {
 }
 
 test("repository configuration JSON files parse cleanly", () => {
-  for (const rel of [".vscode/settings.json", ".github/repository-settings.json", "coverage-thresholds.json", ".devcontainer/devcontainer.json"]) {
+  for (const rel of [".vscode/settings.json", ".github/repository-settings.json", "coverage-thresholds.json", ".devcontainer/devcontainer.json", ".agents/environment.json"]) {
     assert.equal(typeof JSON.parse(readFileSync(path.join(root, rel), "utf8")), "object", rel);
   }
 });
@@ -227,4 +227,6 @@ test("dev container shares the Osprey CI image and installs nothing after start 
   assert.ok(cfg.mounts?.some((m) => m.includes("target=/workspace/target,type=volume")));
   assert.equal(cfg.containerEnv?.CLAUDE_CONFIG_DIR, "/home/vscode/.claude");
   assert.ok(cfg.mounts?.some((m) => m.includes("target=/home/vscode/.claude,type=volume")));
+  const agyEnv = JSON.parse(readFileSync(path.join(root, ".agents/environment.json"), "utf8"));
+  assert.equal(agyEnv.install, "bash .devcontainer/setup.sh");
 });

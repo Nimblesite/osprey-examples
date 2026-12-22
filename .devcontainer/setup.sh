@@ -6,16 +6,47 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export DEBIAN_FRONTEND=noninteractive
 
-as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo --preserve-env=DEBIAN_FRONTEND "$@"; fi; }
+as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo --preserve-env=DEBIAN_FRONTEND,HTTPS_PROXY,HTTP_PROXY,https_proxy,http_proxy "$@"; fi; }
 fetch() { curl -fsSL --retry 3 --connect-timeout 20 "$@"; }
-# A variable for the rest of this script and, through CLAUDE_ENV_FILE, for the cloud session.
+ENV_PROFILE=/etc/profile.d/osprey-env.sh
+init_shell_env() {
+  local rc hook="[ -f $ENV_PROFILE ] && . $ENV_PROFILE"
+  [ -f "$ENV_PROFILE" ] || printf '#!/usr/bin/env bash\n' | as_root tee "$ENV_PROFILE" >/dev/null
+  as_root chmod 0644 "$ENV_PROFILE"
+  for rc in "$HOME/.bashrc" "$HOME/.profile"; do
+    if [ ! -f "$rc" ] || ! grep -Fqx "$hook" "$rc"; then
+      { printf '%s\n' "$hook"; [ -f "$rc" ] && cat "$rc"; } > "$rc.tmp" && mv "$rc.tmp" "$rc"
+    fi
+  done
+  grep -Eq '^BASH_ENV=' /etc/environment 2>/dev/null ||
+    printf 'BASH_ENV=%s\n' "$ENV_PROFILE" | as_root tee -a /etc/environment >/dev/null
+}
+# A variable for this script, Claude's cloud (CLAUDE_ENV_FILE), and Antigravity's cloud shells.
 session_env() {
+  local line
   export "$1=$2"
   [ -z "${CLAUDE_ENV_FILE:-}" ] || printf 'export %s=%q\n' "$1" "$2" >> "$CLAUDE_ENV_FILE"
+  init_shell_env
+  line=$(printf 'export %s=%q' "$1" "$2")
+  grep -Fqx "$line" "$ENV_PROFILE" || printf '%s\n' "$line" | as_root tee -a "$ENV_PROFILE" >/dev/null
+  if [ -n "$2" ] && ! grep -Fqx "$1=$2" /etc/environment 2>/dev/null; then
+    as_root sed -i "/^$1=/d" /etc/environment 2>/dev/null || true
+    printf '%s=%s\n' "$1" "$2" | as_root tee -a /etc/environment >/dev/null
+  fi
 }
 session_path() {
-  export PATH="$1:$PATH"
-  [ -z "${CLAUDE_ENV_FILE:-}" ] || printf 'export PATH=%q:"%s"\n' "$1" "\$PATH" >> "$CLAUDE_ENV_FILE"
+  local dir=$1 bin line
+  export PATH="$dir:$PATH"
+  [ -z "${CLAUDE_ENV_FILE:-}" ] || printf 'export PATH=%q:"%s"\n' "$dir" "\$PATH" >> "$CLAUDE_ENV_FILE"
+  init_shell_env
+  line=$(printf 'case ":$PATH:" in *":%s:"*) ;; *) export PATH=%q:"$PATH" ;; esac' "$dir" "$dir")
+  grep -Fqx "$line" "$ENV_PROFILE" || printf '%s\n' "$line" | as_root tee -a "$ENV_PROFILE" >/dev/null
+  if [ "$dir" != /usr/local/bin ] && [ -d "$dir" ]; then
+    for bin in "$dir"/*; do
+      [ -f "$bin" ] && [ -x "$bin" ] || continue
+      as_root ln -sfn "$bin" "/usr/local/bin/$(basename "$bin")"
+    done
+  fi
 }
 
 apt_packages() {
@@ -89,6 +120,9 @@ rust() {
     rustup toolchain install "$version" --profile minimal --component clippy,rustfmt --no-self-update
   # The cloud machine's own default is older.
   rustup default "$version"
+  session_env CARGO_HOME "${CARGO_HOME:-$HOME/.cargo}"
+  session_env RUSTUP_HOME "${RUSTUP_HOME:-$HOME/.rustup}"
+  session_path "${CARGO_HOME:-$HOME/.cargo}/bin"
 }
 
 # A cloud machine's edited configuration files stay as they are: a package that would ask about one stops the setup.
