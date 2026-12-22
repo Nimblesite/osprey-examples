@@ -212,3 +212,16 @@ test("make setup works outside a git repository (release source tarball)", () =>
     assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
   });
 });
+
+test("dev container shares the Osprey CI image and installs nothing after start [CI-LINUX-SHARED-IMAGE]", () => {
+  const raw = readFileSync(path.join(root, ".devcontainer/devcontainer.json"), "utf8");
+  const cfg = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));
+  assert.equal(cfg.image, "ghcr.io/nimblesite/osprey-devcontainer:amd64");
+  assert.ok(cfg.runArgs?.includes("--platform=linux/amd64"));
+  for (const hook of ["onCreateCommand", "updateContentCommand", "postCreateCommand", "postStartCommand", "postAttachCommand", "features"]) {
+    assert.equal(cfg[hook], undefined, hook);
+  }
+  assert.ok(cfg.mounts?.some((m) => m.includes("target=/workspace/target,type=volume")));
+  assert.equal(cfg.containerEnv?.CLAUDE_CONFIG_DIR, "/home/vscode/.claude");
+  assert.ok(cfg.mounts?.some((m) => m.includes("target=/home/vscode/.claude,type=volume")));
+});
