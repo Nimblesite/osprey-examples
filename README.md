@@ -53,6 +53,8 @@
 
 <h2>Build and test</h2>
 
+<p>Work on it from any device: <a href=".devcontainer/README.md">the dev container</a> is the Linux machine CI runs on, and <a href="CLOUD-SETUP.md">CLOUD-SETUP.md</a> sets the repository up in Claude's cloud.</p>
+
 <p>Everything builds from this checkout with released Osprey only: the compiler at <code>scripts/osprey-version</code> (<code>v0.49.0</code>), checked against its SHA-256, and <code>@osprey/express</code>, <code>@osprey/json</code> and <code>@osprey/prop</code> from the registry. You need <code>git-lfs</code>, <code>node</code> and <a href="https://docs.astral.sh/uv/">uv</a>, on macOS (Apple silicon) or Linux (x64).</p>
 
 <table>
