@@ -78,11 +78,12 @@ uv_tool() {
 rust() {
   local version=1.100.1 init
   if ! command -v rustup >/dev/null && [ ! -x "${CARGO_HOME:-$HOME/.cargo}/bin/rustup" ]; then
-    init=$(mktemp)
+    # The installer runs only under its own name.
+    init=$(mktemp -d)/rustup-init
     fetch -o "$init" https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init
     chmod +x "$init"
     "$init" -y --no-modify-path --profile minimal --default-toolchain none
-    rm -f "$init"
+    rm -r "$(dirname "$init")"
   fi
   command -v rustup >/dev/null || session_path "${CARGO_HOME:-$HOME/.cargo}/bin"
   grep -q "^$version-" <<<"$(rustup toolchain list)" ||

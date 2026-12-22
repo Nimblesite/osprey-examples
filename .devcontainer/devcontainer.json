@@ -1,6 +1,9 @@
 {
   "name": "Osprey Examples (shared Osprey Linux image)",
   "image": "ghcr.io/nimblesite/osprey-devcontainer:amd64",
+  "features": {
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
+  },
   "remoteUser": "vscode",
   "init": true,
   "capAdd": ["SYS_PTRACE"],

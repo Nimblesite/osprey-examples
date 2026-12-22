@@ -218,9 +218,12 @@ test("dev container shares the Osprey CI image and installs nothing after start 
   const cfg = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));
   assert.equal(cfg.image, "ghcr.io/nimblesite/osprey-devcontainer:amd64");
   assert.ok(cfg.runArgs?.includes("--platform=linux/amd64"));
-  for (const hook of ["onCreateCommand", "updateContentCommand", "postCreateCommand", "postStartCommand", "postAttachCommand", "features"]) {
+  for (const hook of ["onCreateCommand", "updateContentCommand", "postCreateCommand", "postStartCommand", "postAttachCommand"]) {
     assert.equal(cfg[hook], undefined, hook);
   }
+  assert.deepEqual(Object.keys(cfg.features ?? {}), ["ghcr.io/anthropics/devcontainer-features/claude-code:1.0"]);
+  const lock = JSON.parse(readFileSync(path.join(root, ".devcontainer/devcontainer-lock.json"), "utf8"));
+  assert.match(lock.features["ghcr.io/anthropics/devcontainer-features/claude-code:1.0"]?.integrity ?? "", /^sha256:/);
   assert.ok(cfg.mounts?.some((m) => m.includes("target=/workspace/target,type=volume")));
   assert.equal(cfg.containerEnv?.CLAUDE_CONFIG_DIR, "/home/vscode/.claude");
   assert.ok(cfg.mounts?.some((m) => m.includes("target=/home/vscode/.claude,type=volume")));
