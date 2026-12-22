@@ -1,6 +1,7 @@
 // Contract tests for the repository's CI gates [CI-PHASES] [EXAMPLES-COVERAGE] [COVERAGE-RATCHET]:
 // validates config JSON, proves ci-phases.py rejects invalid phase graphs / cache-write slop / missing
-// ratchet and accepts .github/workflows/ci.yml, and proves coverage.mjs enforces thresholds and ratchets.
+// ratchet and accepts .github/workflows/ci.yml, proves coverage.mjs enforces thresholds and ratchets, and proves
+// test.sh rejects a suite that stops partway.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -198,6 +199,33 @@ test("verify-proofs.sh rejects sorry, native_decide, unaudited theorems, custom 
       assert.notEqual(res.status, 0, name);
       assert.match(res.stderr, expected, name);
     }
+  });
+});
+
+test("test.sh fails a suite or doctest run that stops partway with exit 0 [EXAMPLES-SUITE]", () => {
+  withTempDir("suite-count-", (dir) => {
+    const fake = path.join(dir, "osprey");
+    const run = (example, summary) => {
+      writeFileSync(fake, `#!/bin/sh\ncat <<'END'\n${summary}\nEND\n`);
+      chmodSync(fake, 0o755);
+      return spawnSync(path.join(here, "test.sh"), [fake, example], {
+        env: { ...process.env, OSPREY_TEST_CACHE_DIR: path.join(dir, "cache"), OSPREY_COVERAGE_DIR: "", FAIL_FAST: "0" },
+        encoding: "utf8",
+      });
+    };
+    const suite = (ran, passed = ran, skipped = 0) => `# tests=${ran} passed=${passed} failed=0 skipped=${skipped}`;
+    const complete = run("tui", suite(4));
+    assert.equal(complete.status, 0, complete.stdout);
+    assert.match(complete.stdout, /6 checks, 0 failed/);
+    for (const summary of [suite(3), suite(5), suite(4, 3), suite(4, 3, 1), suite(0), suite(40), "ok 1 - died here"]) {
+      const partial = run("tui", summary);
+      assert.equal(partial.status, 1, summary);
+      assert.match(partial.stdout, /expected 4 passing tests/, summary);
+      assert.match(partial.stdout, /6 checks, 2 failed/, summary);
+    }
+    const doctests = (n) => run("cleanarch_todo", `${suite(107)}\ndoctests: ${n} passed, 0 failed`);
+    assert.equal(doctests(22).status, 0);
+    assert.match(doctests(21).stdout, /expected 22 passing doctests[\s\S]*7 checks, 1 failed/);
   });
 });
 

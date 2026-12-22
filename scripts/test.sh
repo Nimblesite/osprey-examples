@@ -76,9 +76,10 @@ prebuild_suite() {
     printf '%s' "$PATH" > "$test_cache/path" || return 1
 }
 
-# Run an `osprey test` suite, verifying zero recompilation in --run-cached mode and writing coverage JSON.
+# Run an `osprey test` suite, requiring exactly `want` tests: one that stops partway may still exit 0 (osprey#864).
+# Verifies zero recompilation in --run-cached mode and writing coverage JSON.
 run_suite() {
-    local dir=$1 mem=$2 cov_name=$3 report before=0 after=0
+    local dir=$1 mem=$2 cov_name=$3 want=$4 report before=0 after=0
     local extra=()
     if [ -n "$coverage_dir" ]; then
         mkdir -p "$coverage_dir" || return 1
@@ -99,7 +100,7 @@ run_suite() {
     else
         report=$(cd "$dir" && OSPREY_TEST_CACHE_DIR="$test_cache" "$osprey" test . --memory="$mem" "${extra[@]}") || { printf '%s\n' "$report"; return 1; }
     fi
-    grep -E '^# tests=([1-9][0-9]*) passed=\1 failed=0 skipped=0$' <<<"$report" || { printf '%s\n' "$report"; return 1; }
+    grep -xF "# tests=$want passed=$want failed=0 skipped=0" <<<"$report" || { echo "expected $want passing tests"; printf '%s\n' "$report"; return 1; }
 }
 
 fetch_ast_td() {
@@ -134,11 +135,11 @@ ast_map() {
     fi
 }
 
-# Run `osprey --doctests` and verify every doc example passes with a nonzero count.
+# Run `osprey --doctests` and verify exactly `want` doc examples run and pass.
 run_doctests() {
-    local dir=$1 out
+    local dir=$1 want=$2 out
     out=$("$osprey" "$dir" --doctests --quiet 2>&1) || { printf '%s\n' "$out"; return 1; }
-    grep -E '^doctests: [1-9][0-9]* passed, 0 failed$' <<<"$out" || { printf '%s\n' "$out"; return 1; }
+    grep -xF "doctests: $want passed, 0 failed" <<<"$out" || { echo "expected $want passing doctests"; printf '%s\n' "$out"; return 1; }
 }
 
 cleanarch_todo() {
@@ -148,11 +149,11 @@ cleanarch_todo() {
             check "cleanarch_todo suite builds [$m]" prebuild_suite "$examples/cleanarch_todo/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "cleanarch_todo suite [$m]" run_suite "$examples/cleanarch_todo/test" "$m" cleanarch_todo
+            check "cleanarch_todo suite [$m]" run_suite "$examples/cleanarch_todo/test" "$m" cleanarch_todo 107
         fi
     done
     if [ "$mode" != build ]; then
-        check "cleanarch_todo doctests" run_doctests "$examples/cleanarch_todo"
+        check "cleanarch_todo doctests" run_doctests "$examples/cleanarch_todo" 22
     fi
 }
 
@@ -172,7 +173,7 @@ cms() {
             check "cms suite builds [$m]" prebuild_suite "$examples/cms/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "cms suite [$m]" run_suite "$examples/cms/test" "$m" cms
+            check "cms suite [$m]" run_suite "$examples/cms/test" "$m" cms 2
         fi
     done
     if [ "$mode" != build ]; then
@@ -248,7 +249,7 @@ projects() {
     done
     for m in gc arc; do
         if [ "$mode" != run ]; then check "four_flavors suite builds [$m]" prebuild_suite "$examples/projects/four_flavors/test" "$m"; fi
-        if [ "$mode" != build ]; then check "four_flavors suite [$m]" run_suite "$examples/projects/four_flavors/test" "$m" four_flavors; fi
+        if [ "$mode" != build ]; then check "four_flavors suite [$m]" run_suite "$examples/projects/four_flavors/test" "$m" four_flavors 3; fi
     done
 }
 
@@ -267,7 +268,7 @@ statefulhttp() {
             check "statefulhttp client suite builds [$m]" prebuild_suite "$examples/statefulhttp/client/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "statefulhttp client suite [$m]" run_suite "$examples/statefulhttp/client/test" "$m" statefulhttp_client
+            check "statefulhttp client suite [$m]" run_suite "$examples/statefulhttp/client/test" "$m" statefulhttp_client 3
         fi
     done
     if [ "$mode" != build ]; then
@@ -290,12 +291,13 @@ talon() {
             check "talon backend suite builds [$m]" prebuild_suite "$examples/talon/backend/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "talon backend suite [$m]" run_suite "$examples/talon/backend/test" "$m" talon
+            check "talon backend suite [$m]" run_suite "$examples/talon/backend/test" "$m" talon 18
             check "talon backend golden [$m]" run_talon_golden "$(bin_of talon_backend "$m")"
         fi
     done
     if [ "$mode" != build ]; then
-        check "talon backend doctests" run_doctests "$examples/talon/backend/test"
+        # 7 of Talon's own and 66 in the @osprey/prop sources it compiles.
+        check "talon backend doctests" run_doctests "$examples/talon/backend/test" 73
     fi
 }
 
@@ -344,7 +346,7 @@ tui() {
             check "tui suite builds [$m]" prebuild_suite "$examples/tui/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "tui suite [$m]" run_suite "$examples/tui/test" "$m" tui
+            check "tui suite [$m]" run_suite "$examples/tui/test" "$m" tui 4
         fi
     done
 }
