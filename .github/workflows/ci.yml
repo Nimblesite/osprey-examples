@@ -5,7 +5,7 @@ name: CI
 # Three distinct phases, each once ([CI-PHASES], enforced by scripts/ci-phases.py):
 #   1. Build, analyze and cache: lint, security and OS builds run in parallel with no tests. Build caches tools per OS
 #      and uploads compiled binaries and pre-built test suites as run artifacts.
-#   2. Parallel tests with coverage: three shards per OS restore the Phase 1 cache read-only (no cache write races) and
+#   2. Parallel tests with coverage: three Linux shards and one macOS job (macOS runners queue for minutes) restore the Phase 1 cache read-only (no cache write races) and
 #      execute directly on Phase 1's cached build (no rebuild), <= 15 min per job, collecting line coverage.
 #   3. Coverage gate: reads uploaded coverage JSON reports only and enforces coverage-thresholds.json + [COVERAGE-RATCHET].
 # `CI` is the one required check and reports wall-clock duration against the 20-minute budget.
@@ -120,8 +120,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        shard: [suites, programs, apps]
+        include:
+          - { os: ubuntu-latest, shard: suites }
+          - { os: ubuntu-latest, shard: programs }
+          - { os: ubuntu-latest, shard: apps }
+          - { os: macos-latest, shard: all }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -135,7 +138,7 @@ jobs:
             target/packages
           key: osprey-${{ runner.os }}-${{ hashFiles('scripts/osprey-version*', 'scripts/osprey-pkg-version*', 'scripts/packages/osprey.lock') }}
           fail-on-cache-miss: true
-      - if: matrix.shard == 'apps'
+      - if: contains(fromJSON('["apps", "all"]'), matrix.shard)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
@@ -156,9 +159,10 @@ jobs:
             suites) examples=(cleanarch_todo talon tui) ;;
             programs) examples=(ast_map handlers profiling projects tensor_backends) ;;
             apps) examples=(cms statefulhttp) ;;
+            all) examples=() ;;
             *) echo "unknown shard: $SHARD" >&2; exit 2 ;;
           esac
-          FAIL_FAST=1 scripts/test.sh --run-cached "$osprey" "${examples[@]}"
+          FAIL_FAST=1 scripts/test.sh --run-cached "$osprey" ${examples[@]+"${examples[@]}"}
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
