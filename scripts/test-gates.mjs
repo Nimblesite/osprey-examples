@@ -246,6 +246,21 @@ test("cloud setup puts /etc/hosts back after success, failure and being stopped"
   });
 });
 
+test("graphics scenes build whether Osprey compiles and links in one step or two [EXAMPLES-GRAPHICS-HEADLESS]", () => {
+  withTempDir("graphics-cc-", (dir) => {
+    for (const cache of ["", path.join(dir, "cache")]) {
+      const env = { ...process.env, FAIL_FAST: "0", OSPREY_COVERAGE_DIR: "" };
+      delete env.OSPREY_TEST_CACHE_DIR;
+      const result = spawnSync(path.join(here, "test.sh"), ["--build", osprey, "graphics"], {
+        env: cache ? { ...env, OSPREY_TEST_CACHE_DIR: cache } : env,
+        encoding: "utf8",
+      });
+      assert.equal(result.status, 0, `cache "${cache}": ${result.stdout}`);
+      assert.match(result.stdout, /^6 checks, 0 failed$/m);
+    }
+  });
+});
+
 test("test.sh fails a suite or doctest run that stops partway with exit 0 [EXAMPLES-SUITE]", () => {
   withTempDir("suite-count-", (dir) => {
     const fake = path.join(dir, "osprey");

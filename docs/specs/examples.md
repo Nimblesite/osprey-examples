@@ -12,7 +12,7 @@ The AST map ([AST-COMPARE-MAP], its [README](../../src/osprey/examples/ast_map/R
 
 ## Graphics without a GPU — [EXAMPLES-GRAPHICS-HEADLESS]
 
-`src/osprey/examples/graphics/headless/bridge.c` defines the six `osp_gfx_*` imports with no window. `scripts/test.sh` links the unchanged scenes against it, runs 600 frames of a stepped clock under GC and ARC, and compares every sampled shader slot with the scene's `headless.expectedoutput`. It proves the Osprey side of a scene, not the Metal or Direct3D bridge or the shaders.
+`src/osprey/examples/graphics/headless/bridge.c` defines the six `osp_gfx_*` imports with no window. `scripts/test.sh` links the unchanged scenes against it, runs 660 frames of a stepped clock under GC and ARC, and compares every sampled shader slot with the scene's `headless.expectedoutput`. It proves the Osprey side of a scene, not the Metal or Direct3D bridge or the shaders.
 
 ## Formal verification — [EXAMPLES-PROOFS]
 

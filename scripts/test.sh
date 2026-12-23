@@ -195,7 +195,7 @@ cms() {
 # Link a scene against the windowless bridge: the C driver Osprey links with gets one more source file.
 builds_headless() { OSPREY_CC="$examples/graphics/headless/cc.sh" builds "$@"; }
 
-# Every scene, unchanged, for 600 frames of a stepped clock with no window or GPU [EXAMPLES-GRAPHICS-HEADLESS].
+# Every scene, unchanged, for 660 frames of a stepped clock with no window or GPU [EXAMPLES-GRAPHICS-HEADLESS].
 graphics() {
     local scene m
     for scene in character kali opal; do
