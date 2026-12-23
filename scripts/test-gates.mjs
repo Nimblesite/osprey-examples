@@ -4,7 +4,7 @@
 // test.sh rejects a suite that stops partway.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -202,6 +202,65 @@ test("verify-proofs.sh rejects sorry, native_decide, unaudited theorems, custom 
   });
 });
 
+/** Run one function of .devcontainer/setup.sh under `set -euo pipefail` with `stubs` defined over its
+ * helpers and each path in `moved` replaced, so an installed tool is neither found nor touched. */
+function runSetup(name, stubs, call = name, moved = {}) {
+  const script = readFileSync(path.join(root, ".devcontainer/setup.sh"), "utf8");
+  const source = Object.entries(moved).reduce((text, [from, to]) => text.replaceAll(from, to), script);
+  const body = source.match(new RegExp(`^${name}\\(\\) [{(]\\n[\\s\\S]*?^[})]$`, "m"));
+  assert.ok(body, `${name} is in setup.sh`);
+  return spawnSync("bash", ["-c", `set -euo pipefail\n${body[0]}\n${stubs}\n${call}`], { encoding: "utf8" });
+}
+
+test("cloud setup installs no download whose pinned SHA-256 differs", { skip: process.platform !== "linux" }, () => {
+  withTempDir("setup-pins-", (dir) => {
+    // Every download answers with a script (and a checksum list that vouches for it) that would leave a mark.
+    const stubs = `command() { [ "$1" != -v ] && builtin command "$@"; }
+      node() { echo v0; }; as_root() { touch "${dir}/ran"; }; session_path() { :; }; session_env() { :; }
+      export HOME="${dir}" CARGO_HOME="${dir}/cargo"
+      fetch() { printf '#!/bin/sh\\ntouch "${dir}/ran"\\n' > "$2"
+        case "$3" in *SHASUMS256.txt) echo "$(printf '#!/bin/sh\\ntouch "${dir}/ran"\\n' | sha256sum | cut -d' ' -f1)  node-v24.0.0-linux-x64.tar.xz" > "$2" ;; esac; }`;
+    for (const name of ["node_24", "uv_tool", "rust"]) {
+      const result = runSetup(name, stubs, name, { "/opt/node24": `${dir}/node24` });
+      assert.notEqual(result.status, 0, name);
+      assert.match(result.stdout + result.stderr, /FAILED/, name);
+      assert.equal(existsSync(path.join(dir, "ran")), false, `${name} used an unverified download`);
+    }
+  });
+});
+
+test("cloud setup puts /etc/hosts back after success, failure and being stopped", { skip: process.platform !== "linux" }, () => {
+  withTempDir("setup-hosts-", (dir) => {
+    const hosts = path.join(dir, "hosts");
+    const original = "127.0.0.1 localhost\n";
+    const stubs = `export HTTPS_PROXY=http://proxy:1; curl() { return 1; }; apt_packages() { :; }; sleep() { :; }
+      cat() { command cat "${hosts}"; }
+      as_root() { case "$1" in tee) command tee "${hosts}" ;; esac; }
+      pointed() { grep -q packages-api.ospreylang.dev "${hosts}" || exit 9; }`;
+    for (const [work, status] of [["pointed", 0], ["pointed; exit 3", 3], ["pointed; kill -TERM $BASHPID", 143]]) {
+      writeFileSync(hosts, original);
+      const result = runSetup("with_registry", stubs, `work() { ${work}; }; with_registry work & wait $!`);
+      assert.equal(result.status, status, `${work}: ${result.stderr}`);
+      assert.equal(readFileSync(hosts, "utf8"), original, work);
+    }
+  });
+});
+
+test("graphics scenes build whether Osprey compiles and links in one step or two [EXAMPLES-GRAPHICS-HEADLESS]", () => {
+  withTempDir("graphics-cc-", (dir) => {
+    for (const cache of ["", path.join(dir, "cache")]) {
+      const env = { ...process.env, FAIL_FAST: "0", OSPREY_COVERAGE_DIR: "" };
+      delete env.OSPREY_TEST_CACHE_DIR;
+      const result = spawnSync(path.join(here, "test.sh"), ["--build", osprey, "graphics"], {
+        env: cache ? { ...env, OSPREY_TEST_CACHE_DIR: cache } : env,
+        encoding: "utf8",
+      });
+      assert.equal(result.status, 0, `cache "${cache}": ${result.stdout}`);
+      assert.match(result.stdout, /^6 checks, 0 failed$/m);
+    }
+  });
+});
+
 test("test.sh fails a suite or doctest run that stops partway with exit 0 [EXAMPLES-SUITE]", () => {
   withTempDir("suite-count-", (dir) => {
     const fake = path.join(dir, "osprey");
@@ -226,6 +285,10 @@ test("test.sh fails a suite or doctest run that stops partway with exit 0 [EXAMP
     const doctests = (n) => run("cleanarch_todo", `${suite(107)}\ndoctests: ${n} passed, 0 failed`);
     assert.equal(doctests(22).status, 0);
     assert.match(doctests(21).stdout, /expected 22 passing doctests[\s\S]*7 checks, 1 failed/);
+    // Talon's run also counts the examples of @osprey/prop, whose own count is taken off.
+    const talon = (total) => run("talon", `${suite(18)}\nEND\ncase "$1" in */prop) n=66 ;; *) n=${total} ;; esac\ncat <<END\ndoctests: $n passed, 0 failed`);
+    assert.doesNotMatch(talon(73).stdout, /FAIL talon backend doctests/);
+    assert.match(talon(72).stdout, /expected 7 passing doctests, got 6 \(72 run, 66 of them in \S+packages\/prop\)/);
   });
 });
 

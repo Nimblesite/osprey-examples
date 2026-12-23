@@ -32,7 +32,7 @@
   <tr><td><a href="src/osprey/examples/cms">Git CMS</a></td><td>A CMS whose only database is a git repository, in TypeScript-flavor Osprey on <code>@osprey/express</code></td><td>2,594-assertion HTTP API journey, <code>@osprey/prop</code> security suite, <a href="proofs/CmsPaths.lean">Lean 4 proof</a></td></tr>
   <tr><td><a href="src/osprey/examples/talon/backend">Talon Bank server</a></td><td>A SQLite ledger behind effect handlers, with auditing and metrics, answering a JSON API (<a href="https://github.com/Nimblesite/osprey-native">app in Osprey Native</a>)</td><td>18 tests (ledger conservation model check), 7 doctests, golden, <a href="proofs/TalonLedger.lean">Lean 4 proof</a></td></tr>
   <tr><td><a href="src/osprey/examples/handlers">Effect handlers</a></td><td>Callable handlers, control operations and return clauses beside Koka, OCaml, Eff and Effekt</td><td>Byte-exact goldens across both flavors (GC, ARC, ownership)</td></tr>
-  <tr><td><a href="src/osprey/examples/graphics">Graphics scenes</a></td><td>Three real-time scenes: Osprey computes fixed-point motion, Metal or Direct3D 12 shades pixels</td><td>Target checks (GC, ARC), <a href="proofs/TuiAndGraphics.lean">Lean 4 fixed-point trig proof</a></td></tr>
+  <tr><td><a href="src/osprey/examples/graphics">Graphics scenes</a></td><td>Three real-time scenes: Osprey computes fixed-point motion, Metal or Direct3D 12 shades pixels</td><td>660 frames of each scene without a GPU, golden (GC, ARC), <a href="proofs/TuiAndGraphics.lean">Lean 4 fixed-point trig proof</a></td></tr>
   <tr><td><a href="src/osprey/examples/ios">iPhone counter</a></td><td>SwiftUI over Osprey logic through a generated C header, with logging as an effect</td><td><code>macos</code>, <code>ios-sim</code> and <code>ios</code> target checks (ARC)</td></tr>
   <tr><td><a href="src/osprey/examples/tensor_backends">Tensor backends</a></td><td>One <code>Tensor</code> effect answered on host lists or GPU buffers, in Default and Python flavor</td><td>Host &amp; GPU runs in both flavors (GC, ARC)</td></tr>
   <tr><td><a href="src/osprey/examples/projects/four_flavors">Four flavors</a></td><td>One project importing across TypeScript, Default, ML and Python flavor modules</td><td>Golden (GC, ARC, ownership), <code>@osprey/prop</code> suite, <a href="proofs/FourFlavorsPricing.lean">Lean 4 proof</a></td></tr>
@@ -53,7 +53,7 @@
 
 <h2>Build and test</h2>
 
-<p>Work on it from any device: <a href=".devcontainer/README.md">the dev container</a> is the Linux machine CI runs on, and <a href="CLOUD-SETUP.md">CLOUD-SETUP.md</a> sets the repository up in Claude's cloud.</p>
+<p>Work on it from any device: <a href=".devcontainer/README.md">the dev container</a> has every Linux tool the checks need (CI itself runs on GitHub's Ubuntu and macOS runners), and <a href="CLOUD-SETUP.md">CLOUD-SETUP.md</a> sets the repository up in Claude's cloud.</p>
 
 <p>Everything builds from this checkout with released Osprey only: the compiler at <code>scripts/osprey-version</code> (<code>v0.51.2</code>), checked against its SHA-256, and <code>@osprey/express</code>, <code>@osprey/json</code> and <code>@osprey/prop</code> from the registry. You need <code>git-lfs</code>, <code>node</code> and <a href="https://docs.astral.sh/uv/">uv</a>, on macOS (Apple silicon) or Linux (x64).</p>
 

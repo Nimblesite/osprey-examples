@@ -56,34 +56,32 @@ apt_packages() {
 # osprey-pkg connects straight to the registry, but a cloud machine reaches the internet only through HTTPS_PROXY
 # (Nimblesite/osprey#852). While "$@" runs, the registry's name points here and socat passes its connections on
 # through the proxy. Fetched packages stay in the store, so nothing needs this afterwards.
-with_registry() {
+with_registry() (
   local proxy=${HTTPS_PROXY:-${https_proxy:-}} registry=packages-api.ospreylang.dev auth='' hosts status=0
-  if [ -z "$proxy" ] || curl --noproxy '*' -s -o /dev/null -m 5 "https://$registry/v1/packages"; then "$@"; return; fi
+  if [ -z "$proxy" ] || curl --noproxy '*' -s -o /dev/null -m 5 "https://$registry/v1/packages"; then "$@"; exit; fi
   apt_packages socat procps
   proxy=${proxy#*://} proxy=${proxy%%/*}
   case "$proxy" in *@*) auth=,proxyauth=${proxy%@*} proxy=${proxy##*@} ;; esac
   hosts=$(cat /etc/hosts)
+  # A subshell, so its EXIT trap puts /etc/hosts back even when the setup is stopped partway.
+  trap 'as_root pkill -f "^socat TCP-LISTEN:443,bind=127.0.0.1" || true; printf "%s\n" "$hosts" | as_root tee /etc/hosts >/dev/null' EXIT
   printf '%s\n127.0.0.1 %s\n' "$hosts" "$registry" | as_root tee /etc/hosts >/dev/null
   as_root socat TCP-LISTEN:443,bind=127.0.0.1,reuseaddr,fork "PROXY:${proxy%:*}:$registry:443,proxyport=${proxy##*:}$auth" &
   sleep 1
   "$@" || status=$?
-  as_root pkill -f "^socat TCP-LISTEN:443,bind=127.0.0.1" || true
-  printf '%s\n' "$hosts" | as_root tee /etc/hosts >/dev/null
-  return "$status"
-}
+  exit "$status"
+)
 
 # CI's Node major. The cloud machine keeps it beside its default one.
 node_24() {
-  local home=/opt/node24 base=https://nodejs.org/dist/latest-v24.x scratch archive
+  local version=24.24.0 home=/opt/node24 scratch
   [ -x "$home/bin/node" ] || [ "$(node --version 2>/dev/null | cut -d. -f1)" != v24 ] || return 0
   if [ ! -x "$home/bin/node" ]; then
     scratch=$(mktemp -d)
-    fetch -o "$scratch/sums" "$base/SHASUMS256.txt"
-    archive=$(sed -n 's/^[0-9a-f]*  \(node-.*-linux-x64\.tar\.xz\)$/\1/p' "$scratch/sums")
-    fetch -o "$scratch/$archive" "$base/$archive"
-    (cd "$scratch" && grep " $archive\$" sums | sha256sum --check --quiet)
+    fetch -o "$scratch/node.tar.xz" "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz"
+    echo "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17  $scratch/node.tar.xz" | sha256sum --check --quiet
     as_root mkdir -p "$home"
-    as_root tar -xJf "$scratch/$archive" -C "$home" --strip-components=1 --no-same-owner
+    as_root tar -xJf "$scratch/node.tar.xz" -C "$home" --strip-components=1 --no-same-owner
     rm -rf "$scratch"
   fi
   session_path "$home/bin"
@@ -102,11 +100,12 @@ uv_tool() {
 
 # The AST generator is linted with clippy.
 rust() {
-  local version=1.100.1 init
+  local version=1.100.1 rustup=1.29.4 init
   if ! command -v rustup >/dev/null && [ ! -x "${CARGO_HOME:-$HOME/.cargo}/bin/rustup" ]; then
     # The installer runs only under its own name.
     init=$(mktemp -d)/rustup-init
-    fetch -o "$init" https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init
+    fetch -o "$init" "https://static.rust-lang.org/rustup/archive/$rustup/x86_64-unknown-linux-gnu/rustup-init"
+    echo "dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13  $init" | sha256sum --check --quiet
     chmod +x "$init"
     "$init" -y --no-modify-path --profile minimal --default-toolchain none
     rm -r "$(dirname "$init")"

@@ -135,11 +135,22 @@ ast_map() {
     fi
 }
 
-# Run `osprey --doctests` and verify exactly `want` doc examples run and pass.
+# Print how many doc examples `osprey --doctests` ran, failing unless at least one ran and all passed.
+doctests_run() {
+    local out
+    out=$("$osprey" "$1" --doctests --quiet 2>&1) || { printf '%s\n' "$out"; return 1; }
+    grep -xE 'doctests: [1-9][0-9]* passed, 0 failed' <<<"$out" | grep -oE '[1-9][0-9]* passed' | cut -d' ' -f1 | grep . ||
+        { printf '%s\n' "$out"; return 1; }
+}
+
+# Verify exactly `want` of a project's own doc examples pass. The run also counts those of a package whose sources the
+# project compiles, so `package` is counted on its own and taken off: a package update never changes `want`.
 run_doctests() {
-    local dir=$1 want=$2 out
-    out=$("$osprey" "$dir" --doctests --quiet 2>&1) || { printf '%s\n' "$out"; return 1; }
-    grep -xF "doctests: $want passed, 0 failed" <<<"$out" || { echo "expected $want passing doctests"; printf '%s\n' "$out"; return 1; }
+    local dir=$1 want=$2 package=${3:-} ran theirs=0
+    ran=$(doctests_run "$dir") || { echo "$ran"; return 1; }
+    [ -z "$package" ] || theirs=$(doctests_run "$package") || { echo "$theirs"; return 1; }
+    [ $((ran - theirs)) -eq "$want" ] ||
+        { echo "expected $want passing doctests, got $((ran - theirs)) ($ran run, $theirs of them in ${package:-no package})"; return 1; }
 }
 
 cleanarch_todo() {
@@ -181,14 +192,20 @@ cms() {
     fi
 }
 
+# Link a scene against the windowless bridge: the C driver Osprey links with gets one more source file.
+builds_headless() { OSPREY_CC="$examples/graphics/headless/cc.sh" builds "$@"; }
+
+# Every scene, unchanged, for 660 frames of a stepped clock with no window or GPU [EXAMPLES-GRAPHICS-HEADLESS].
 graphics() {
-    if [ "$mode" != run ]; then
-        for scene in character kali opal; do
-            for m in gc arc; do
-                check "graphics $scene checks [$m]" "$osprey" "$examples/graphics/$scene" --check --warnings-as-errors --quiet --memory="$m"
-            done
+    local scene m
+    for scene in character kali opal; do
+        for m in gc arc; do
+            if [ "$mode" != run ]; then check "graphics $scene builds [$m]" builds_headless "$examples/graphics/$scene" "$m" "graphics_$scene"; fi
+            if [ "$mode" != build ]; then
+                check "graphics $scene golden [$m]" diff_bin "$(bin_of "graphics_$scene" "$m")" "$examples/graphics/$scene/headless.expectedoutput"
+            fi
         done
-    fi
+    done
 }
 
 handlers() {
@@ -296,8 +313,7 @@ talon() {
         fi
     done
     if [ "$mode" != build ]; then
-        # 7 of Talon's own and 66 in the @osprey/prop sources it compiles.
-        check "talon backend doctests" run_doctests "$examples/talon/backend/test" 73
+        check "talon backend doctests" run_doctests "$examples/talon/backend/test" 7 "$here/src/osprey/packages/prop"
     fi
 }
 
