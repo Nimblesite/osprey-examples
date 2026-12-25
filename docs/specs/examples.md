@@ -46,7 +46,7 @@ Then `CI` requires every job and summarizes run duration against the 20-minute b
 
 Two checks run in `lint` and fail the build. The same scripts sit in every Nimblesite repository.
 
-- `scripts/proof-guard.sh` fails on a proof file (Lean, SMT, TLA+, Dafny, Muro, Why3 or Coq) with no line in `scripts/proof-guard/manifest.txt`, or whose line does not hold. A line names the shipped file the proof is about, and CI has to audit the proof with Lean. It also fails on a line in a document that claims a proof and does not name the tied proof file. `scripts/proof-guard/allow.txt` explains the sentences that claim nothing: each entry names one file and a phrase in it, and an entry that matches nothing fails.
+- `scripts/proof-guard.sh` fails on a proof file (Lean, SMT, TLA+, Dafny, Muro, Why3 or Coq) with no line in `scripts/proof-guard/manifest.txt`, or whose line does not hold. A line names the shipped file the proof is about, and CI has to audit the proof with Lean. It also fails on a line in a document that claims a proof and does not name the tied proof file, by its path or by an end of the path that no other file has. `scripts/proof-guard/allow.txt` explains the sentences that claim nothing: each entry names one file and a phrase in it, and an entry that matches nothing fails.
 - `scripts/hollow-assertions.sh` fails on an assertion that passes whatever the code does, such as `assert(true)`.
 
 `scripts/proof-guard.test.sh` and `scripts/hollow-assertions.test.sh` plant each fake in a small repository and require the check to refuse it. This repository has no proof files. The first one added also needs the Lean auditor, `proof-guard/Audit.lean`, from osprey-native.
