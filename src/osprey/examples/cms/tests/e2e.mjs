@@ -355,35 +355,52 @@ async function uploadedToSite(ctx, file, size) {
 
 const uploadedImage = (ctx) => uploadedToSite(ctx, "content/picture.png", 70_000);
 
-/** The uploads the server must refuse: out of order, out of range, undecodable, or not a media kind. */
+const BAD_RANGE = "part must satisfy 0 <= part < parts <= 4096";
+const NO_NUMBER = "parseInt: invalid integer";
+const BAD_SIZE = "a part must hold 1 to 786432 bytes of base64";
+const MAX_PART_BYTES = 786_432;
+const notMedia = (file) => `${file} is not an image, video or audio file`;
+
+/** The uploads the server must refuse, each with the reason it gives: out of order, out of range, no number, too big, empty, undecodable, or not a media kind. */
 function refused(split) {
   const small = split[0];
   return [
-    ["media/oops.mp4", { part: 1, parts: 2 }, split[1]],
-    ["media/oops.mp4", { part: 2, parts: 2 }, small],
-    ["media/oops.mp4", { part: -1, parts: 2 }, small],
-    ["media/oops.mp4", { part: 0, parts: 0 }, small],
-    ["media/oops.mp4", { part: 0, parts: 4097 }, small],
-    ["media/oops.mp4", { part: 0 }, small],
-    ["media/oops.mp4", { parts: 1 }, small],
-    ["media/oops.mp4", { part: "x", parts: 1 }, small],
-    ["media/oops.mp4", { part: 0, parts: 1 }, "!!!!not base64!!!!"],
-    ["media/big.bin", { part: 0, parts: 1 }, small],
-    ["content/note.md", { part: 0, parts: 1 }, small],
+    ["media/oops.mp4", { part: 1, parts: 2 }, split[1], "part 0 of media/oops.mp4 has not arrived"],
+    ["media/oops.mp4", { part: 2, parts: 2 }, small, BAD_RANGE],
+    ["media/oops.mp4", { part: -1, parts: 2 }, small, BAD_RANGE],
+    ["media/oops.mp4", { part: 0, parts: 0 }, small, BAD_RANGE],
+    ["media/oops.mp4", { part: 0, parts: 4097 }, small, BAD_RANGE],
+    ["media/oops.mp4", { part: 0 }, small, NO_NUMBER],
+    ["media/oops.mp4", { parts: 1 }, small, NO_NUMBER],
+    ["media/oops.mp4", { part: "x", parts: 1 }, small, NO_NUMBER],
+    ["media/oops.mp4", { part: 0, parts: 2 }, "", BAD_SIZE],
+    ["media/oops.mp4", { part: 0, parts: 2 }, "A".repeat(MAX_PART_BYTES + 1), BAD_SIZE],
+    ["media/big.bin", { part: 0, parts: 1 }, small, notMedia("media/big.bin")],
+    ["content/note.md", { part: 0, parts: 1 }, small, notMedia("content/note.md")],
   ];
 }
 
-/** Each refused upload is a 4xx with a reason that leaves its target and the log as they were. */
+/** Each refused upload is a 400 with its own reason that leaves its target and the log as they were. */
 async function rejectedUploads(ctx) {
   const attempts = refused(parts(clip(590_000)));
   const before = head(ctx.site);
-  for (const [file, params, body] of attempts) {
-    const label = say(ctx, `POST /api/upload ${file} ${JSON.stringify(params)}`);
-    failure(await send(ctx, file, params, body), "4xx", label);
+  const untouched = async (label, file) => {
     ok(!exists(ctx.site, file), `${label}: the target was not created`);
     equal(head(ctx.site), before, `${label}: no new commit`);
+  };
+  for (const [file, params, body, reason] of attempts) {
+    const label = say(ctx, `POST /api/upload ${file} ${JSON.stringify(params)}`);
+    equal(failure(await send(ctx, file, params, body), 400, label).error, reason, `${label}: the reason`);
+    await untouched(label, file);
   }
-  alive(ctx, say(ctx, `after ${attempts.length} refused uploads`));
+  const garbled = say(ctx, "POST /api/upload media/oops.mp4 with a body that is not base64");
+  const why = failure(await send(ctx, "media/oops.mp4", { part: 0, parts: 1 }, "!!!!not base64!!!!"), 400, garbled).error;
+  ok(why.startsWith("the parts of media/oops.mp4 are not valid base64: "), `${garbled}: the reason, got ${why}`);
+  await untouched(garbled, "media/oops.mp4");
+  const edge = say(ctx, "POST /api/upload media/oops.mp4 part 0 of 4096, a part of exactly 786432 bytes");
+  deepEqual(json(await send(ctx, "media/oops.mp4", { part: 0, parts: 4096 }, "A".repeat(MAX_PART_BYTES)), 200, edge), { received: 0 }, `${edge}: accepted`);
+  await untouched(edge, "media/oops.mp4");
+  alive(ctx, say(ctx, `after ${attempts.length + 1} refused uploads`));
 }
 
 /** The editor retries the refused upload in order and it works: a failed upload must not jam its path. */
