@@ -8,9 +8,8 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { call, listening } from "./http-journey.mjs";
+import { call, freePort, listening } from "./http-journey.mjs";
 
-const PORT = 18791;
 const TOUR_REQUESTS = 12;
 const ACTIVITY_CAP = 50;
 const EXTRA_DEPOSITS = 40;
@@ -69,20 +68,20 @@ const ACTIVITY = [
   entry(1, 1, "credit", 425000, "March salary — Nimble Robotics", "Amelia Chen"),
 ];
 
-const send = (method, target, body) => call(PORT, method, target, body === null ? "" : JSON.stringify(body), "application/json");
+const send = (port, method, target, body) => call(port, method, target, body === null ? "" : JSON.stringify(body), "application/json");
 
-async function exchange(memory) {
+async function exchange(memory, port) {
   for (const [method, target, body, status, answer] of EXCHANGE) {
-    const reply = await send(method, target, body);
+    const reply = await send(port, method, target, body);
     const label = `[${memory}] ${method} ${target} ${JSON.stringify(body)}`;
     assert.equal(reply.status, status, label);
     assert.deepEqual(JSON.parse(reply.body), answer, label);
     assert.equal(reply.headers["content-type"], "application/json", label);
     assert.equal(reply.headers["access-control-allow-origin"], "*", label);
   }
-  const garbled = await call(PORT, "POST", "/api/deposit", "not json", "application/json");
+  const garbled = await call(port, "POST", "/api/deposit", "not json", "application/json");
   assert.deepEqual([garbled.status, garbled.body], [422, '{"error":"amount must be positive"}'], `[${memory}] a body that is not JSON`);
-  const preflight = await send("OPTIONS", "/api/deposit", null);
+  const preflight = await send(port, "OPTIONS", "/api/deposit", null);
   assert.deepEqual([preflight.status, preflight.body, preflight.headers["access-control-allow-origin"],
     preflight.headers["access-control-allow-methods"], preflight.headers["access-control-allow-headers"], preflight.headers["access-control-max-age"]],
   [204, "", "*", "GET, POST", "Content-Type", "600"], `[${memory}] preflight`);
@@ -90,13 +89,13 @@ async function exchange(memory) {
 }
 
 /** The journal as it stands, then with enough new rows to pass the cap: only the newest 50 come back. */
-async function activity(memory) {
-  const before = await send("GET", "/api/activity", null);
+async function activity(memory, port) {
+  const before = await send(port, "GET", "/api/activity", null);
   assert.deepEqual([before.status, JSON.parse(before.body)], [200, ACTIVITY], `[${memory}] activity`);
   for (let cent = 1; cent <= EXTRA_DEPOSITS; cent += 1) {
-    assert.equal((await send("POST", "/api/deposit", { account: 2, cents: cent, note: `drip ${cent}` })).status, 200, `[${memory}] drip ${cent}`);
+    assert.equal((await send(port, "POST", "/api/deposit", { account: 2, cents: cent, note: `drip ${cent}` })).status, 200, `[${memory}] drip ${cent}`);
   }
-  const rows = JSON.parse((await send("GET", "/api/activity", null)).body);
+  const rows = JSON.parse((await send(port, "GET", "/api/activity", null)).body);
   const newest = ACTIVITY.length + EXTRA_DEPOSITS;
   assert.deepEqual(rows.map((row) => row.id), Array.from({ length: ACTIVITY_CAP }, (_, at) => newest - at), `[${memory}] capped activity ids`);
   assert.deepEqual(rows[0], entry(newest, 2, "credit", EXTRA_DEPOSITS, `drip ${EXTRA_DEPOSITS}`, "Marcus Webb"), `[${memory}] newest row`);
@@ -108,16 +107,17 @@ async function runMemory(memory) {
   assert.ok(bin && existsSync(bin), `set TALON_BIN_${memory.toUpperCase()} to the compiled server`);
   const dir = mkdtempSync(path.join(tmpdir(), "talon-"));
   const hold = path.join(dir, "hold");
+  const port = await freePort();
   writeFileSync(hold, "");
   const server = spawn(bin, [], {
-    env: { ...process.env, TALON_HOLD: hold, TALON_API_PORT: String(PORT), TALON_DB: path.join(dir, "bank.db") },
+    env: { ...process.env, TALON_HOLD: hold, TALON_API_PORT: String(port), TALON_DB: path.join(dir, "bank.db") },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let printed = "";
   server.stdout.on("data", (chunk) => { printed += chunk; });
   try {
     await listening("talon server", server, async () => printed.includes("└────"));
-    const requests = (await exchange(memory)) + (await activity(memory));
+    const requests = (await exchange(memory, port)) + (await activity(memory, port));
     const ended = once(server, "exit");
     rmSync(hold);
     assert.deepEqual(await ended, [0, null], `[${memory}] exit`);

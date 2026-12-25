@@ -1,6 +1,7 @@
 // One loopback HTTP request and the wait for a spawned server to answer, shared by the live
 // server journeys (test-statefulhttp.mjs, test-talon.mjs) [EXAMPLES-SUITE].
 import http from "node:http";
+import net from "node:net";
 
 /** `method target` on 127.0.0.1:`port`: answers `{ status, body, headers }`. */
 export function call(port, method, target, body = "", contentType = "text/plain; charset=utf-8") {
@@ -36,4 +37,16 @@ export async function listening(name, server, probe) {
     await new Promise((r) => setTimeout(r, 50));
   }
   throw new Error(`${name} did not answer within 10 seconds`);
+}
+
+/** A loopback port nothing is listening on, chosen by the system, so two runs on one machine cannot collide. */
+export function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
 }
