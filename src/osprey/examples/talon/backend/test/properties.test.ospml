@@ -40,9 +40,7 @@ module PropertyCases
         shown = expectPassed ("Money::show always formats sign and two cent digits", Prop::check (cfg (), Gen::intBoundary, \c => "${c}", validShow))
         both (roundtrip, shown)
 
-    (** Typed JSON encoder always produces valid JSON: text without NUL parses
-        back to itself; a NUL leaves as `\u0000`, never as a raw byte (the
-        runtime's own parser refuses that escape, so it is checked as text). *)
+    (** Whether `text` parses and `holds` is true of the document, which is freed. *)
     parsedAnd text holds = match jsonParse text
         Error _ => false
         Success doc =>
@@ -50,6 +48,9 @@ module PropertyCases
             _freed = jsonFree doc ?: 0
             ok
 
+    (** Typed JSON encoder always produces valid JSON: text without NUL parses
+        back to itself; a NUL leaves as `\u0000`, never as a raw byte (the
+        runtime's own parser refuses that escape, so it is checked as text). *)
     parsesBackTo text encoded = parsedAnd encoded (\doc => (jsonGet doc "v" ?: "") == text)
 
     jsonRoundtrips text =

@@ -10,22 +10,11 @@ type Routed = Ask { request: Request, status: int, location: string } | Refuse {
 
 /// The edge of the application: the only module that knows JSON and HTTP routes.
 module EdgeTodo {
-    /// One request: route, decode, send through the pipeline, encode. A body
-    /// that is neither empty nor JSON is refused before it is routed.
-    export fn answer(method, path, body) = match jsonDecode(bodyOr(body)) {
-        Error { message: _why } => text(400, "the body is not JSON")
-        Success { value: doc } => answered(method, path, doc)
-    }
-
-    fn bodyOr(body) = match trim(body) {
-        "" => "null"
-        _ => body
-    }
-
-    fn answered(method, path, doc) = {
+    /// One request: route, decode, send through the pipeline, encode.
+    export fn answer(method, path, body) = {
         let parts = split(path, "?") ?: [path]
         let route = split(drop(listGet(parts, 0) ?: path, 1), "/") ?: []
-        match routed(listConcat([method], route), listGet(parts, 1) ?: "", doc) {
+        match routed(listConcat([method], route), listGet(parts, 1) ?: "", body) {
             Ask { request, status, location } => match TodoDispatch::dispatch(request) {
                 Success { value: reply } => respond(status, "application/json", created(location, reply), encoded(reply))
                 Error { message: message } => refused(message)
@@ -34,20 +23,30 @@ module EdgeTodo {
         }
     }
 
-    fn routed(route, query, doc) = match route {
-        [verb, "api", "TodoLists", ...tail] => group("TodoLists", listConcat([verb], tail), query, doc)
-        [verb, "api", "TodoItems", ...tail] => group("TodoItems", listConcat([verb], tail), query, doc)
+    /// The route a body leads to, decoded only for the routes that read one:
+    /// an empty body is null, and one that is not JSON is refused.
+    fn decoded(body, next) = match trim(body) {
+        "" => next(JsonNull)
+        _ => match jsonDecode(body) {
+            Error { message: _why } => Refuse { status: 400, why: "the body is not JSON" }
+            Success { value: doc } => next(doc)
+        }
+    }
+
+    fn routed(route, query, body) = match route {
+        [verb, "api", "TodoLists", ...tail] => group("TodoLists", listConcat([verb], tail), query, body)
+        [verb, "api", "TodoItems", ...tail] => group("TodoItems", listConcat([verb], tail), query, body)
         _ => missingRoute()
     }
 
     /// The shared HTTP shape of the two endpoint groups.
-    fn group(section, route, query, doc) = match route {
+    fn group(section, route, query, body) = match route {
         ["GET"] => routeTo(readGroup(section, query), 200, "")
-        ["POST"] => routeTo(createGroup(section, doc), 201, "/api/" + section)
-        ["PUT", id] => byId(id, payloadId(doc), fn(number) => editGroup(section, number, doc))
+        ["POST"] => decoded(body, fn(doc) => routeTo(createGroup(section, doc), 201, "/api/" + section))
+        ["PUT", id] => decoded(body, fn(doc) => byId(id, payloadId(doc), fn(number) => editGroup(section, number, doc)))
         ["DELETE", id] => byId(id, fn(_number) => true, fn(number) => deleteGroup(section, number))
         ["PATCH", "UpdateDetail", id] => match section {
-            "TodoItems" => byId(id, payloadId(doc), fn(number) => detail(doc, number))
+            "TodoItems" => decoded(body, fn(doc) => byId(id, payloadId(doc), fn(number) => detail(doc, number)))
             _ => missingRoute()
         }
         [_, "purge"] => match section {
