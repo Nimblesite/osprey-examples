@@ -223,18 +223,20 @@ test("test.sh fails a suite or doctest run that stops partway with exit 0 [EXAMP
       });
     };
     const suite = (ran, passed = ran, skipped = 0) => `# tests=${ran} passed=${passed} failed=0 skipped=${skipped}`;
-    const complete = run("tui", suite(4));
+    const complete = run("tui", suite(10));
     assert.equal(complete.status, 0, complete.stdout);
     assert.match(complete.stdout, /6 checks, 0 failed/);
-    for (const summary of [suite(3), suite(5), suite(4, 3), suite(4, 3, 1), suite(0), suite(40), "ok 1 - died here"]) {
+    for (const summary of [suite(9), suite(11), suite(10, 9), suite(10, 9, 1), suite(0), suite(40), "ok 1 - died here"]) {
       const partial = run("tui", summary);
       assert.equal(partial.status, 1, summary);
-      assert.match(partial.stdout, /expected 4 passing tests/, summary);
+      assert.match(partial.stdout, /expected 10 passing tests/, summary);
       assert.match(partial.stdout, /6 checks, 2 failed/, summary);
     }
-    const doctests = (n) => run("cleanarch_todo", `${suite(107)}\ndoctests: ${n} passed, 0 failed`);
-    assert.equal(doctests(22).status, 0);
-    assert.match(doctests(21).stdout, /expected 22 passing doctests[\s\S]*7 checks, 1 failed/);
+    // The to-do server's live journey needs the real binary, so only the suite and doctest lines are read here.
+    const doctests = (n) => run("cleanarch_todo", `${suite(110)}\ndoctests: ${n} passed, 0 failed`).stdout;
+    assert.match(doctests(22), /PASS cleanarch_todo suite \[gc\][\s\S]*PASS cleanarch_todo suite \[arc\][\s\S]*PASS cleanarch_todo doctests/);
+    assert.match(doctests(21), /FAIL cleanarch_todo doctests\s+expected 22 passing doctests, got 21/);
+    assert.doesNotMatch(doctests(21), /FAIL cleanarch_todo suite/);
     // Talon's run also counts the examples of @osprey/prop, whose own count is taken off.
     const talon = (total) => run("talon", `${suite(18)}\nEND\ncase "$1" in */prop) n=66 ;; *) n=${total} ;; esac\ncat <<END\ndoctests: $n passed, 0 failed`);
     assert.doesNotMatch(talon(73).stdout, /FAIL talon backend doctests/);

@@ -1,6 +1,6 @@
 # Osprey graphics examples
 
-> The host builds and runs below use osprey's Apple and Windows build scripts, so they run from an [osprey](https://github.com/Nimblesite/osprey) checkout: its `make` targets clone this repository into `target/downstream/osprey-examples` and pass `OSPREY_REPO`. `make test` here runs the Osprey side of each with the released compiler: 660 frames against [`headless/bridge.c`](headless/bridge.c), which has no window or GPU and prints the shader slots, compared with a golden under GC and ARC.
+> The host builds and runs below use osprey's Apple and Windows build scripts, so they run from an [osprey](https://github.com/Nimblesite/osprey) checkout: its `make` targets clone this repository into `target/downstream/osprey-examples` and pass `OSPREY_REPO`. `make test` here runs the Osprey side of each with the released compiler: 660 frames against [`headless/bridge.c`](headless/bridge.c), which has no window or GPU and prints the shader slots every 60th frame and a digest of every value pushed on every frame, compared with a golden under GC and ARC.
 
 Three real-time scenes — `kali`, `opal`, `character` — where Osprey runs the
 scene and the GPU is the rasteriser. Osprey opens the window, reads the clock,

@@ -5,7 +5,7 @@ A content management system whose only database is a git repository, written in 
 The editor is an Osprey Native app. Pages open in a Word-style **Formatted** mode, where each block edits in place and a ribbon styles it (Body, H1–H3, bold, italic, code, list, quote, link, image), or in **Markdown** mode beside a live preview. The ribbon acts on the selection, and pressing a tool again turns it off. Enter starts a new paragraph. Unsaved words are never dropped silently: choosing another file asks first, and Delete asks for confirmation.
 
 ```sh
-make test ONLY=cms   # compiles under GC and ARC, runs the @osprey/prop path security suite and the 2,634-assertion API journey
+make test ONLY=cms   # compiles under GC and ARC, runs the @osprey/prop path security suite and the 3,572-assertion API journey
 ```
 
 To run it on your own site, point `CMS_REPO` at a git working tree with an upstream (publishing pushes to it):

@@ -1,8 +1,10 @@
 // The Git CMS test fixture [CMS-E2E]: the throwaway Eleventy-shaped site with its bare "published"
 // remote, the server compiled under a memory model, the Osprey Native editor's web build, and the
-// server's lifecycle. Shared by the API session (e2e.mjs) and the browser session (editor.spec.mjs).
+// server's lifecycle, and the API session's site rules, requests and data. Shared by the API session
+// (e2e.mjs) and the browser session (editor.spec.mjs).
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { once } from "node:events";
 import http from "node:http";
@@ -196,13 +198,13 @@ function listening(server, port) {
   });
 }
 
-/** Spawn the server on the throwaway site and resolve once it listens; its log is kept beside the binary. */
+/** Spawn the server on the throwaway site, with the settings in `ctx.env` if any, and resolve once it listens; its log is kept beside the binary. */
 export async function start(ctx, binary) {
   const logPath = path.join(out, `cms-${ctx.memory}.log`);
   const log = openSync(logPath, "w");
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("CMS_")));
   const server = spawn(binary, [], { cwd: root, stdio: ["ignore", log, log],
-    env: { ...env, CMS_REPO: ctx.site, CMS_PORT: String(ctx.port), CMS_ROOTS: ROOTS.join(","), CMS_EDITOR: EDITOR } });
+    env: { ...env, CMS_REPO: ctx.site, CMS_PORT: String(ctx.port), CMS_ROOTS: ROOTS.join(","), CMS_EDITOR: EDITOR, ...ctx.env } });
   try {
     await listening(server, ctx.port);
   } catch (error) {
@@ -219,6 +221,108 @@ export function stop(server) {
     server.once("exit", resolve);
     server.kill();
   });
+}
+
+// The API session's site rules, requests and data [CMS-E2E] ----------------------------------
+
+/** [CMS-KINDS] */
+const KINDS = {
+  md: "markdown", markdown: "markdown",
+  png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", svg: "image", avif: "image",
+  mp4: "video", webm: "video", mov: "video",
+  mp3: "audio", wav: "audio", ogg: "audio", m4a: "audio", flac: "audio",
+};
+
+export const MEDIA = ["image", "video", "audio"];
+const kind = (file) => KINDS[path.posix.extname(file).slice(1).toLowerCase()] ?? "other";
+
+/** What the tree must list for `files`: those under the roots, hidden ones left out, sorted by path. [CMS-API-TREE] */
+export function listed(files) {
+  const shown = (file) => ROOTS.includes(file.split("/")[0]) && !file.split("/").some((segment) => segment.startsWith("."));
+  return files.filter(shown).sort().map((file) => ({ path: file, kind: kind(file) }));
+}
+
+/** Every rule of [CMS-PATH-SAFE] broken one way each. */
+export const UNSAFE = [
+  "../etc/passwd", "content/../x.md", ".git/config", "content/.hidden.md", "/abs.md", "src/layout.njk", "content",
+  "content//a.md", "content/a b.md", "content/a;rm.md", "content/$(x).md", "content/a'.md", "content/a\\.md", "",
+  `content/${"a".repeat(300)}.md`,
+  `content/${"a".repeat(190)}.md`, "content/..", "content/./x.md", "content/sub/.env", "content/x.md/", "media",
+  "Content/index.md", 'content/a"b.md', "content/a`b.md", "content/a$b.md", "content/a&b.md", "content/a%b.md",
+  "content/a\tb.md", "content/é.md",
+];
+
+/** The longest path the rule lets through: 200 bytes exactly, so a missing file (404), never an unsafe one (400). */
+export const LONGEST = `content/${"a".repeat(189)}.md`;
+
+/** The routes that take a path, each with the request an editor would send beside it. */
+export const ROUTES = [
+  { method: "GET", route: "/api/file" },
+  { method: "PUT", route: "/api/file", body: "# overwrite\n" },
+  { method: "DELETE", route: "/api/file" },
+  { method: "POST", route: "/api/upload", params: { part: 0, parts: 1 }, body: Buffer.from("x").toString("base64") },
+  { method: "GET", route: "/api/media" },
+];
+
+export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+const REQUEST_MS = 30_000;
+
+/** One request over loopback HTTP, its body sent as a browser sends a string; resolves with status, Content-Type and bytes. */
+export function call(port, method, target, body = "") {
+  const payload = Buffer.from(body);
+  const request = { host: "127.0.0.1", port, method, path: target, agent: false,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Content-Length": payload.length } };
+  return new Promise((resolve, reject) => {
+    const sent = http.request(request, (reply) => {
+      const chunks = [];
+      reply.on("data", (chunk) => chunks.push(chunk));
+      reply.on("end", () => resolve({ status: reply.statusCode, type: reply.headers["content-type"], body: Buffer.concat(chunks) }));
+    });
+    sent.setTimeout(REQUEST_MS, () => sent.destroy(new Error(`${method} ${target}: no reply within ${REQUEST_MS} ms`)));
+    sent.on("error", reject);
+    sent.end(payload);
+  });
+}
+
+/** The request target: every query value encoded as the editor's encodeURIComponent encodes it, `/` included. */
+export function target(route, params) {
+  const query = Object.entries(params).map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("&");
+  return `${route}?${query}`;
+}
+
+/** A Content-Type without the formatting HTTP lets vary: lower case, no blanks around `;`. */
+export const mediaType = (type) => (type ?? "").toLowerCase().split(";").map((part) => part.trim()).join(";");
+
+/** A deterministic clip: `size` bytes holding every byte value, NUL included. */
+export function clip(size) {
+  const bytes = Buffer.allocUnsafe(size);
+  let state = 0x9e3779b9;
+  for (let index = 0; index < size; index += 1) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    bytes[index] = (state >>> 24) ^ (index & 0xff);
+  }
+  return bytes;
+}
+
+/** The most base64 characters the editor sends in one part. [CMS-API-UPLOAD] */
+const PART = 786432;
+
+/** The base64 of `bytes` in parts of PART characters, as the editor splits it. */
+export function parts(bytes) {
+  const encoded = bytes.toString("base64");
+  return Array.from({ length: Math.ceil(encoded.length / PART) }, (_, index) => encoded.slice(index * PART, (index + 1) * PART));
+}
+
+/** Every entry of the site outside `.git`: its path and, for a file, the hash of its bytes. */
+export function snapshot(site) {
+  return readdirSync(site, { recursive: true, withFileTypes: true })
+    .filter((entry) => path.relative(site, entry.parentPath).split(path.sep)[0] !== ".git")
+    .map((entry) => {
+      const full = path.join(entry.parentPath, entry.name);
+      return `${path.relative(site, full)}${entry.isFile() ? ` ${sha256(readFileSync(full))}` : ""}`;
+    })
+    .sort();
 }
 
 

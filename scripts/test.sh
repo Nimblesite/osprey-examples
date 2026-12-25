@@ -199,30 +199,38 @@ cms_refuses() {
 
 # A site with a single root folder starts: the refusals above must not be all the server can do.
 cms_starts() {
-    local bin got pid tick=0 port=$((20000 + $$ % 20000)) rc=0
+    local bin site got pid tick=0 port rc=0
     bin=$(bin_of cms gc)
-    got=$(mktemp)
-    env -i PATH="$PATH" CMS_REPO=/tmp/osprey-cms-site CMS_ROOTS=content "CMS_PORT=$port" "$bin" >"$got" 2>&1 &
+    [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
+    port=$(node -e 'import(process.argv[1]).then(async (m) => console.log(await m.freePort()))' "$here/scripts/http-journey.mjs") || return 1
+    site=$(mktemp -d)
+    got="$site.out"
+    env -i PATH="$PATH" "CMS_REPO=$site" CMS_ROOTS=content "CMS_PORT=$port" "$bin" >"$got" 2>&1 &
     pid=$!
-    while ! grep -qF "Osprey CMS editing /tmp/osprey-cms-site on http://127.0.0.1:$port/" "$got" && [ "$tick" -lt 50 ]; do sleep 0.1; tick=$((tick + 1)); done
+    while ! grep -qF "Osprey CMS editing $site on http://127.0.0.1:$port/" "$got" && [ "$tick" -lt 50 ]; do sleep 0.1; tick=$((tick + 1)); done
     [ "$tick" -lt 50 ] || { cat "$got"; rc=1; }
     kill "$pid" 2>/dev/null
-    rm -f "$got"
+    rm -rf "$got" "$site"
     return "$rc"
 }
 
 cms_settings() {
-    local repo=CMS_REPO=/tmp/osprey-cms-site quotes="CMS_AUTHOR_NAME and CMS_AUTHOR_EMAIL may not hold quotes or line breaks" setting
+    local site repo quotes="CMS_AUTHOR_NAME and CMS_AUTHOR_EMAIL may not hold quotes or line breaks" setting
+    site=$(mktemp -d)
+    repo="CMS_REPO=$site"
     check "cms refuses a missing repository" cms_refuses "CMS_REPO must name the site's git working tree"
     check "cms refuses a repository path with a space" cms_refuses "CMS_REPO may only use A-Z a-z 0-9 . _ - /: /tmp/a b" "CMS_REPO=/tmp/a b"
     for setting in "content,../etc" ".git" "" "content," "a/b" "a;b" "content,.hidden"; do
         check "cms refuses the roots '$setting'" cms_refuses "CMS_ROOTS must be plain folder names: $setting" "$repo" "CMS_ROOTS=$setting"
     done
     check "cms starts with one root folder" cms_starts
-    check "cms refuses a port that is no number" cms_refuses "parseInt: invalid integer" "$repo" CMS_PORT=abc
+    for setting in abc "" 12x; do
+        check "cms refuses the port '$setting'" cms_refuses "CMS_PORT must be a whole number: $setting" "$repo" "CMS_PORT=$setting"
+    done
     for setting in "CMS_AUTHOR_NAME=a'b" $'CMS_AUTHOR_NAME=a\nb' $'CMS_AUTHOR_NAME=a\rb' "CMS_AUTHOR_EMAIL=x'@y" $'CMS_AUTHOR_EMAIL=a\nb' $'CMS_AUTHOR_EMAIL=a\rb'; do
         check "cms refuses an author setting with a quote or line break" cms_refuses "$quotes" "$repo" "$setting"
     done
+    rmdir "$site"
 }
 
 cms() {
