@@ -177,6 +177,49 @@ cms_journey() {
     node "$examples/cms/tests/e2e.mjs"
 }
 
+# The server must refuse to start on an unsafe setting, saying which [CMS-CONFIG]: these settings reach a shell
+# line, so a server that starts instead (it is stopped after five seconds) fails the check.
+cms_refuses() {
+    local want=$1 bin got pid tick=0
+    bin=$(bin_of cms gc)
+    shift
+    [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
+    got=$(mktemp)
+    env -i PATH="$PATH" "$@" "$bin" >"$got" 2>&1 &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null && [ "$tick" -lt 50 ]; do sleep 0.1; tick=$((tick + 1)); done
+    if kill "$pid" 2>/dev/null; then echo "the server started with: $*"; rm -f "$got"; return 1; fi
+    diff -u "$got" <(printf 'Osprey CMS cannot start: %s\n' "$want") && rm -f "$got"
+}
+
+# A site with a single root folder starts: the refusals above must not be all the server can do.
+cms_starts() {
+    local bin got pid tick=0 port=$((20000 + $$ % 20000)) rc=0
+    bin=$(bin_of cms gc)
+    got=$(mktemp)
+    env -i PATH="$PATH" CMS_REPO=/tmp/osprey-cms-site CMS_ROOTS=content "CMS_PORT=$port" "$bin" >"$got" 2>&1 &
+    pid=$!
+    while ! grep -qF "Osprey CMS editing /tmp/osprey-cms-site on http://127.0.0.1:$port/" "$got" && [ "$tick" -lt 50 ]; do sleep 0.1; tick=$((tick + 1)); done
+    [ "$tick" -lt 50 ] || { cat "$got"; rc=1; }
+    kill "$pid" 2>/dev/null
+    rm -f "$got"
+    return "$rc"
+}
+
+cms_settings() {
+    local repo=CMS_REPO=/tmp/osprey-cms-site quotes="CMS_AUTHOR_NAME and CMS_AUTHOR_EMAIL may not hold quotes or line breaks" setting
+    check "cms refuses a missing repository" cms_refuses "CMS_REPO must name the site's git working tree"
+    check "cms refuses a repository path with a space" cms_refuses "CMS_REPO may only use A-Z a-z 0-9 . _ - /: /tmp/a b" "CMS_REPO=/tmp/a b"
+    for setting in "content,../etc" ".git" "" "content," "a/b" "a;b" "content,.hidden"; do
+        check "cms refuses the roots '$setting'" cms_refuses "CMS_ROOTS must be plain folder names: $setting" "$repo" "CMS_ROOTS=$setting"
+    done
+    check "cms starts with one root folder" cms_starts
+    check "cms refuses a port that is no number" cms_refuses "parseInt: invalid integer" "$repo" CMS_PORT=abc
+    for setting in "CMS_AUTHOR_NAME=a'b" $'CMS_AUTHOR_NAME=a\nb' $'CMS_AUTHOR_NAME=a\rb' "CMS_AUTHOR_EMAIL=x'@y" $'CMS_AUTHOR_EMAIL=a\nb' $'CMS_AUTHOR_EMAIL=a\rb'; do
+        check "cms refuses an author setting with a quote or line break" cms_refuses "$quotes" "$repo" "$setting"
+    done
+}
+
 cms() {
     for m in gc arc; do
         if [ "$mode" != run ]; then
@@ -188,6 +231,7 @@ cms() {
         fi
     done
     if [ "$mode" != build ]; then
+        cms_settings
         check "cms API journey [gc, arc]" cms_journey
     fi
 }
