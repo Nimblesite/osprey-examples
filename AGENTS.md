@@ -26,11 +26,11 @@
 - 📊 Coverage thresholds in `coverage-thresholds.json` only ratchet up ([EXAMPLES-COVERAGE])
 
 ## 🧯 No fake proofs, no overfitting ([PROOF-GUARD])
-- 📐 A proof covers shipped code or it is deleted. What is shown about a hand-written copy or model counts for nothing until a test replays the model's cases on the shipped function. ❌ relabel a fake ("a model", "a sketch"): delete it and every claim that rests on it
+- 📐 A proof covers shipped code or it is deleted. What is shown about a hand-written copy or model counts for nothing until a test replays the model's printed cases on the shipped function. ❌ relabel a fake ("a model", "a sketch"): delete it and every claim that rests on it
 - 🧪 ❌ a test that cannot fail: `assert(true)`, a swallowed error, an expected value computed by the code under test
 - 🥇 ❌ a golden recorded from our own output and presented as upstream truth: say where each expected value comes from
 - 🎯 ❌ behaviour keyed on a name, a literal or a test input to make a check pass: fix the rule, not the case
-- 🚦 `scripts/proof-guard.sh` fails CI on an untied proof file, a claim that names no proof file and a hollow assertion. ❌ a line in `scripts/proof-guard/allow.txt` to keep a real claim. Extend the guard → plant the fake in `scripts/proof-guard.test.sh` first
+- 🚦 CI fails on each: `scripts/proof-guard.sh` (a proof file nothing ties to shipped code, a document that claims a proof and names no proof file) and `scripts/hollow-assertions.sh`. ❌ a line in `scripts/proof-guard/allow.txt` to keep a real claim. A fake got through → plant it in the guard's test first
 
 ## ✍️ Code
 - 🐛 Duplication and dead code are bugs ([deslop](https://deslop.live/docs/for-ai/)): check `find-similar` before authoring, `rescan` + `top-offenders` after editing, and ratchet `.deslop.toml` down ([REPO-DUPLICATION])

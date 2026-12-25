@@ -45,7 +45,9 @@ node scripts/check-links.mjs
 
 echo "==> No untied proof, unbacked claim or hollow assertion [PROOF-GUARD]"
 scripts/proof-guard.sh
+scripts/hollow-assertions.sh
 scripts/proof-guard.test.sh
+scripts/hollow-assertions.test.sh
 
 echo "==> Duplication (.deslop.toml) [REPO-DUPLICATION]"
 [ "$(target/bin/deslop --version 2>/dev/null)" = "deslop $(sed -n 's/^version=//p' scripts/install-deslop.sh)" ] || scripts/install-deslop.sh target/bin

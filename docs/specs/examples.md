@@ -44,13 +44,12 @@ Then `CI` requires every job and summarizes run duration against the 20-minute b
 
 ## No fake proofs — [PROOF-GUARD]
 
-`scripts/proof-guard.sh` runs in `lint` and fails the build on:
+Two checks run in `lint` and fail the build. The same scripts sit in every Nimblesite repository.
 
-- a proof file (Lean, SMT, TLA+, Dafny, Muro, Why3, Coq, or a Rust file with a Kani harness) with no line in `scripts/proof-guard/manifest.txt`, or whose line does not hold: the proof must import the shipped source, be checked on IR the build emits, or emit a table that a test replays on the shipped function; it states at least one result, uses no `sorry`, `admit`, `native_decide` or `axiom`, and a workflow runs it;
-- a line in a document that claims a proof and does not name the tied proof file;
-- an assertion that passes whatever the code does, such as `assert(true)`.
+- `scripts/proof-guard.sh` fails on a proof file (Lean, SMT, TLA+, Dafny, Muro, Why3 or Coq) with no line in `scripts/proof-guard/manifest.txt`, or whose line does not hold. A line names the shipped file the proof is about, and CI has to audit the proof with Lean. It also fails on a line in a document that claims a proof and does not name the tied proof file. `scripts/proof-guard/allow.txt` explains the sentences that claim nothing: each entry names one file and a phrase in it, and an entry that matches nothing fails.
+- `scripts/hollow-assertions.sh` fails on an assertion that passes whatever the code does, such as `assert(true)`.
 
-`scripts/proof-guard/allow.txt` explains the sentences that claim nothing; a line that matches nothing fails. `scripts/proof-guard.test.sh` plants each fake in a small repository and requires the guard to fail with its name. The script is the same file in every Nimblesite repository. This repository has no proof files.
+`scripts/proof-guard.test.sh` and `scripts/hollow-assertions.test.sh` plant each fake in a small repository and require the check to refuse it. This repository has no proof files. The first one added also needs the Lean auditor, `proof-guard/Audit.lean`, from osprey-native.
 
 ## Released tools only — [REPO-SPLIT]
 
