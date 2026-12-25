@@ -7,8 +7,8 @@ import prop::{Gen, GenCollections}
 import prop_assert::PropAssert
 
 module FourFlavorsTests {
-    fn safePrice(d) = try Pricing::price(d) ?: -1
-    fn safeNearest(step, v) = try Rounding::nearest(step, v) ?: -1
+    fn safePrice(d) = Checked::price(d)
+    fn safeNearest(step, v) = Checked::nearest(step, v)
 
     export fn goldenAndUnitValuesCase() = {
         expect(Units::cents(0), 0)
@@ -18,6 +18,18 @@ module FourFlavorsTests {
         expect(safePrice(0), 0)
         expect(safePrice(7), 770)
         expect(safePrice(10), 1100)
+    }
+
+    export fn outsideTheCheckedRangesCase() = {
+        expect(safePrice(-1), -1)
+        expect(safePrice(10000000), 1100000000)
+        expect(safePrice(10000001), -1)
+        expect(safeNearest(0, 774), -1)
+        expect(safeNearest(1, 774), 774)
+        expect(safeNearest(1000000, 1100000000), 1100000000)
+        expect(safeNearest(1000001, 774), -1)
+        expect(safeNearest(5, -1), -1)
+        expect(safeNearest(5, 1100000001), -1)
     }
 
     export fn roundingPropertiesCase() = {
@@ -48,5 +60,6 @@ module FourFlavorsTests {
 }
 
 test("four-flavor pipeline exact values across Default, Python, ML and TypeScript modules", FourFlavorsTests::goldenAndUnitValuesCase)
+test("values outside the compiler-checked ranges never reach price or nearest [EXAMPLES-BOUNDED]", FourFlavorsTests::outsideTheCheckedRangesCase)
 test("Rounding::nearest divisibility, bounds, idempotence and planted bug", FourFlavorsTests::roundingPropertiesCase)
 test("Pricing::price non-negativity, 5-cent alignment and monotonicity", FourFlavorsTests::pricingPropertiesCase)

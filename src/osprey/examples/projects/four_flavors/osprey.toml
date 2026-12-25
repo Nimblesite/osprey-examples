@@ -8,3 +8,6 @@ entry = "src/main.ts"
 
 [lints]
 redundant-annotation = "deny"
+
+[dependencies]
+"@osprey/bounded" = { path = "../../../packages/bounded" }

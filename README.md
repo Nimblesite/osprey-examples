@@ -17,7 +17,7 @@
 <table>
   <tr>
     <td width="25%" valign="top"><b>🏆 Worth reading</b><br>No smoke tests or near-duplicates. Every README opens with the lesson.</td>
-    <td width="25%" valign="top"><b>🧪 Checked</b><br>Builds, goldens, 6 test suites (137 tests, 29 doctests) and live HTTP journeys on Linux and macOS.</td>
+    <td width="25%" valign="top"><b>🧪 Checked</b><br>Builds, goldens, 6 test suites (138 tests, 29 doctests) and live HTTP journeys on Linux and macOS.</td>
     <td width="25%" valign="top"><b>🛡️ Verified</b><br><code>@osprey/prop</code> laws &amp; model checks, 5 Lean 4 proofs, 5 rejected mutants and a 68-row conformance oracle.</td>
     <td width="25%" valign="top"><b>🐤 Canaries</b><br>Osprey's CI runs <code>scripts/test.sh</code> against its own compiler before every merge.</td>
   </tr>
@@ -35,7 +35,7 @@
   <tr><td><a href="src/osprey/examples/graphics">Graphics scenes</a></td><td>Three real-time scenes: Osprey computes fixed-point motion, Metal or Direct3D 12 shades pixels</td><td>660 frames of each scene without a GPU, golden (GC, ARC), <a href="proofs/TuiAndGraphics.lean">Lean 4 fixed-point trig proof</a></td></tr>
   <tr><td><a href="src/osprey/examples/ios">iPhone counter</a></td><td>SwiftUI over Osprey logic through a generated C header, with logging as an effect</td><td><code>macos</code>, <code>ios-sim</code> and <code>ios</code> target checks (ARC)</td></tr>
   <tr><td><a href="src/osprey/examples/tensor_backends">Tensor backends</a></td><td>One <code>Tensor</code> effect answered on host lists or GPU buffers, in Default and Python flavor</td><td>Host &amp; GPU runs in both flavors (GC, ARC)</td></tr>
-  <tr><td><a href="src/osprey/examples/projects/four_flavors">Four flavors</a></td><td>One project importing across TypeScript, Default, ML and Python flavor modules</td><td>Golden (GC, ARC, ownership), <code>@osprey/prop</code> suite, <a href="proofs/FourFlavorsPricing.lean">Lean 4 proof</a></td></tr>
+  <tr><td><a href="src/osprey/examples/projects/four_flavors">Four flavors</a></td><td>One project importing across TypeScript, Default, ML and Python flavor modules</td><td>Golden (GC, ARC, ownership), <code>@osprey/prop</code> suite, <code>@osprey/bounded</code> ranges with six refused bugs, <a href="proofs/FourFlavorsPricing.lean">Lean 4 proof</a></td></tr>
   <tr><td><a href="src/osprey/examples/statefulhttp">Stateful HTTP</a></td><td>State at every level of an API and TUI client, each owned by its layer's handler</td><td>Live HTTP E2E, scripted client suite (<code>@osprey/prop</code>), <a href="proofs/TuiAndGraphics.lean">Lean 4 proof</a></td></tr>
   <tr><td><a href="src/osprey/examples/tui">TUI API browser</a></td><td>A terminal browser over the live GitHub API where every side effect is an effect</td><td>Scripted E2E journeys, <code>@osprey/prop</code> suite, <a href="proofs/TuiAndGraphics.lean">Lean 4 proof</a></td></tr>
   <tr><td><a href="src/osprey/examples/profiling">Profiling</a></td><td>The two programs the profiler guide runs: a CPU hot spot and an ARC leak check</td><td>GC, ARC (<code>0 live objects</code>) and ownership runs</td></tr>
@@ -55,7 +55,7 @@
 
 <p>Work on it from any device: <a href=".devcontainer/README.md">the dev container</a> has every Linux tool the checks need (CI itself runs on GitHub's Ubuntu and macOS runners), and <a href="CLOUD-SETUP.md">CLOUD-SETUP.md</a> sets the repository up in Claude's cloud.</p>
 
-<p>Everything builds from this checkout with released Osprey only: the compiler at <code>scripts/osprey-version</code> (<code>v0.51.2</code>), checked against its SHA-256, and <code>@osprey/express</code>, <code>@osprey/json</code> and <code>@osprey/prop</code> from the registry. You need <code>git-lfs</code>, <code>node</code> and <a href="https://docs.astral.sh/uv/">uv</a>, on macOS (Apple silicon) or Linux (x64).</p>
+<p>Everything builds from this checkout with released Osprey only: the compiler at <code>scripts/osprey-version</code> (<code>v0.51.2</code>), checked against its SHA-256, and <code>@osprey/bounded</code>, <code>@osprey/express</code>, <code>@osprey/json</code> and <code>@osprey/prop</code> from the registry. You need <code>git-lfs</code>, <code>node</code> and <a href="https://docs.astral.sh/uv/">uv</a>, on macOS (Apple silicon) or Linux (x64).</p>
 
 <table>
   <tr><th>Command</th><th>What it does</th></tr>

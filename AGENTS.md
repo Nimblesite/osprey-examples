@@ -8,7 +8,7 @@
 - 🐤 **Osprey runs the same checks as a canary** against its own compiler before a change merges ([EXAMPLES-CANARY]). Keep `make setup`, `scripts/test.sh COMPILER [example...]` and its last line, `<n> checks, 0 failed`, stable
 
 ## 🏗️ Workspace
-- 📍 Released Osprey only: the compiler at `scripts/osprey-version`, `@osprey/express` and `@osprey/json` from the registry (`scripts/packages/osprey.lock`), laid into gitignored folders. ❌ read or copy an osprey checkout; the AST map reads osprey's `ast.td` at the released tag
+- 📍 Released Osprey only: the compiler at `scripts/osprey-version`, `@osprey/bounded`, `@osprey/express`, `@osprey/json` and `@osprey/prop` from the registry (`scripts/packages/osprey.lock`), laid into gitignored folders. ❌ read or copy an osprey checkout; the AST map reads osprey's `ast.td` at the released tag
 - 🧭 Paths match osprey's (`src/osprey/examples/<name>`), so Osprey Native lays its Talon app and CMS editor beside them and osprey lays these back for the tests that read them
 - 🎯 Standard public targets are `make setup`, `make build`, `make test`, `make lint`, `make ci` and `make clean`. Use `ONLY="handlers talon"` to narrow a build or test. Maintainer targets start with `_`.
 - 🐛 A compiler or runtime bug → an issue on [osprey](https://github.com/Nimblesite/osprey/issues) with a repro. ❌ work around it silently

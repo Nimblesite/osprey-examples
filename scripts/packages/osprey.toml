@@ -5,6 +5,7 @@ name = "osprey_examples_packages"
 source_roots = []
 
 [dependencies]
+"@osprey/bounded" = { epoch = 1, min_release = 1, capabilities = ["io/terminal"] }
 "@osprey/express" = { epoch = 1, min_release = 1, capabilities = ["io/network"] }
 "@osprey/json" = { epoch = 1, min_release = 1 }
 "@osprey/prop" = { epoch = 1, min_release = 1 }

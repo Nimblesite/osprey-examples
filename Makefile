@@ -14,7 +14,7 @@ _osprey = $(or $(OSPREY),$(COMPILER),$(_compiler))
 # Osprey's AST at the released tag. The osprey canary passes its own checkout's ast.td instead [EXAMPLES-CANARY].
 OSPREY_AST ?=
 _ast_map := src/osprey/examples/ast_map
-_laid := src/osprey/packages/express src/osprey/packages/json src/osprey/packages/prop src/osprey/packages/.lock
+_laid := src/osprey/packages/bounded src/osprey/packages/express src/osprey/packages/json src/osprey/packages/prop src/osprey/packages/.lock
 
 # Standard Targets ([MAKE-TARGETS])
 .PHONY: setup build lint test ci clean

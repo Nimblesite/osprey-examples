@@ -6,7 +6,7 @@ namespace oracle;
 
 import bank::Money
 import cms::Paths
-import shop::{Pricing, Rounding}
+import shop::Checked
 import todo::TodoDomain
 import api_browser::Browser
 import task_board::TaskBoard
@@ -32,9 +32,9 @@ fn emitCms() = forEachList([
 fn emitPairs(rows, render) = forEachList(rows, fn(p) => print(render(p.a, p.b)))
 
 fn emitFourFlavors() = {
-    forEachList([0, 1, 7, 10, 42, 999], fn(d) => print("ORACLE four_flavors:price(${d})=${try Pricing::price(d) ?: -1}"))
+    forEachList([0, 1, 7, 10, 42, 999], fn(d) => print("ORACLE four_flavors:price(${d})=${Checked::price(d)}"))
     emitPairs([{ a: 5, b: 0 }, { a: 5, b: 774 }, { a: 10, b: 129 }, { a: 7, b: 50 }],
-        fn(s, v) => "ORACLE four_flavors:nearest(${s},${v})=${try Rounding::nearest(s, v) ?: -1}")
+        fn(s, v) => "ORACLE four_flavors:nearest(${s},${v})=${Checked::nearest(s, v)}")
 }
 
 fn emitCleanArch() = {

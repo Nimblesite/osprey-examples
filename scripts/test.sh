@@ -260,13 +260,49 @@ profiling() {
     fi
 }
 
+# A planted bug must be refused at compile time with the named diagnostic [EXAMPLES-BOUNDED]: the project is
+# copied beside a link to the laid packages, one file is edited, and `--check` has to fail with `want`.
+bounded_refuses() {
+    local file=$1 edit=$2 want=$3 tmp copy log
+    tmp=$(mktemp -d)
+    copy=$tmp/src/osprey/examples/projects/four_flavors
+    mkdir -p "$(dirname "$copy")"
+    cp -R "$examples/projects/four_flavors" "$copy"
+    ln -s "$here/src/osprey/packages" "$tmp/src/osprey/packages"
+    sed "$edit" "$examples/projects/four_flavors/src/$file" >"$copy/src/$file"
+    if cmp -s "$examples/projects/four_flavors/src/$file" "$copy/src/$file"; then
+        rm -rf "$tmp"; echo "the edit '$edit' changed nothing in $file"; return 1
+    fi
+    if log=$("$osprey" "$copy" --check --quiet 2>&1); then
+        rm -rf "$tmp"; echo "compiled with the planted bug: $edit"; return 1
+    fi
+    rm -rf "$tmp"
+    grep -qF "$want" <<<"$log" || { printf 'expected "%s", got:\n%s\n' "$want" "$log"; return 1; }
+}
+
+four_flavors_bounds() {
+    check "four_flavors refuses a zero rounding step" bounded_refuses pricing.ts 's/nearest(5,/nearest(0,/' \
+        "bounded/out-of-range: argument \`step\` to \`nearest\` is in [0, 0], outside [1, 1000000]"
+    check "four_flavors refuses a negative price" bounded_refuses main.ts 's/price(7)/price(-7)/' \
+        "bounded/out-of-range: argument \`dollars\` to \`price\` is in [-7, -7], outside [0, 10000000]"
+    check "four_flavors refuses tax before cents" bounded_refuses pricing.ts 's/with_tax(cents(dollars))/cents(with_tax(dollars))/' \
+        "bounded/out-of-range: argument \`dollars\` to \`cents\` is in [0, 1100000000], outside [0, 10000000]"
+    check "four_flavors refuses a tax result promise that is too narrow" bounded_refuses tax.py 's/result in 0..1100000000/result in 0..1000000000/' \
+        "bounded/out-of-range: the result of \`with_tax\` is in [0, 1100000000], outside [0, 1000000000]"
+    check "four_flavors refuses an unbounded price" bounded_refuses pricing.ts '/@bound dollars/d' \
+        "bounded/unknown: argument \`dollars\` to \`cents\` has no bound"
+    check "four_flavors refuses a wider cents input than its promise covers" bounded_refuses units.osp 's/dollars in 0..10000000/dollars in 0..20000000/' \
+        "bounded/out-of-range: the result of \`cents\`"
+}
+
 projects() {
     for m in gc arc ownership; do
         golden_program "four_flavors" "$examples/projects/four_flavors" "$examples/projects/four_flavors/expectedoutput" "$m" four_flavors
     done
+    if [ "$mode" != run ]; then four_flavors_bounds; fi
     for m in gc arc; do
         if [ "$mode" != run ]; then check "four_flavors suite builds [$m]" prebuild_suite "$examples/projects/four_flavors/test" "$m"; fi
-        if [ "$mode" != build ]; then check "four_flavors suite [$m]" run_suite "$examples/projects/four_flavors/test" "$m" four_flavors 3; fi
+        if [ "$mode" != build ]; then check "four_flavors suite [$m]" run_suite "$examples/projects/four_flavors/test" "$m" four_flavors 4; fi
     done
 }
 

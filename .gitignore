@@ -20,6 +20,7 @@ obj/
 # Laid from the registry by scripts/osprey-packages.sh, never edited here
 /src/osprey/packages/express/
 /src/osprey/packages/json/
+/src/osprey/packages/bounded/
 /src/osprey/packages/prop/
 /src/osprey/packages/.lock
 

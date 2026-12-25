@@ -23,6 +23,14 @@ The AST map ([AST-COMPARE-MAP], its [README](../../src/osprey/examples/ast_map/R
 3. The real compiled Osprey production modules (`proofs/oracle/`) match Lean's `#eval` output of the proved definitions byte for byte under GC and ARC.
 4. Proof, mutant, and oracle row counts meet `formal_verification` floors in `coverage-thresholds.json`.
 
+## Compiler-checked ranges — [EXAMPLES-BOUNDED]
+
+`projects/four_flavors` puts all four modules under the `@osprey/bounded` discipline (`types=bounded`), locked in `scripts/packages/osprey.lock` and laid by `scripts/osprey-packages.sh`. `Units::cents`, `Tax::with_tax`, `Rounding::nearest` and `Pricing::price` each bound their parameters to the domain the Lean proof assumes (natural numbers, a positive step), and `cents` and `with_tax` promise result ranges that the next call in `price` accepts. The project, its test suite and `proofs/oracle` depend on the package by path, so every caller is checked.
+
+`scripts/test.sh` plants six bugs in a copy of the project and requires `--check` to fail with the exact diagnostic for each: a zero step, a negative price, tax before cents, a result promise that is too narrow, a price with no range (`bounded/unknown`), and an input range wider than the result promise covers. A planted edit that changes nothing fails the check.
+
+The discipline's interval arithmetic gives no range to `a % b` unless `a` is known to be non-negative ([osprey#880](https://github.com/Nimblesite/osprey/issues/880)), and cannot relate `value % step` to `value`, so results that depend on those stay with Lean.
+
 ## Three-phase CI — [CI-PHASES]
 
 `.github/workflows/ci.yml` keeps three non-overlapping phases, enforced by `scripts/ci-phases.py`:

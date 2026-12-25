@@ -8,6 +8,7 @@ source_roots = [
   "../../src/osprey/examples/projects/four_flavors/src/rounding.ospml",
   "../../src/osprey/examples/projects/four_flavors/src/tax.py",
   "../../src/osprey/examples/projects/four_flavors/src/pricing.ts",
+  "../../src/osprey/examples/projects/four_flavors/test/checked.osp",
   "../../src/osprey/examples/cleanarch_todo/src/todo_domain.osp",
   "../../src/osprey/examples/tui/shared",
   "../../src/osprey/examples/tui/browser.osp",
@@ -29,3 +30,6 @@ allow_wildcard_imports = false
 
 [lints]
 redundant-annotation = "deny"
+
+[dependencies]
+"@osprey/bounded" = { path = "../../src/osprey/packages/bounded" }
