@@ -12,6 +12,9 @@ fn pagedSeeds() = TodoHarness::withItems(TodoHarness::shopping(),
 /// An ItemView row by id and title, as the seeded items read back.
 fn row(id, title) = itemView(id, title, false)
 
+/// Two lists with an unfinished Milk in the first.
+fn milkInTwoLists() = TodoHarness::seeded(authzTwoLists(), [TodoHarness::seedItem(1, 1, "Milk", false)])
+
 module ItemsCases {
     /// CreateTodoItem answers the id and validates the title.
     export fn createItemCase() = {
@@ -38,9 +41,20 @@ module ItemsCases {
         })
     }
 
+    /// UpdateTodoItem saves the title it validated, with the done flag, and the
+    /// event for a flip carries the new title; a rename alone raises nothing.
+    export fn renameItemCase() = {
+        let flips = [{ done: false, events: [] }, { done: true, events: [TodoItemCompleted { itemId: 1, listId: 1, title: "Oat milk" }] }]
+        forEachList(flips, fn(flip) => {
+            let after = TodoHarness::rowsAfter(TodoHarness::admin(), 0, milkInTwoLists(), editItem(1, "Oat milk", flip.done))
+            expect(after.items, [TodoHarness::seedItem(1, 1, "Oat milk", flip.done)])
+            expect(after.events, flip.events)
+        })
+    }
+
     /// UpdateTodoItemDetail moves lists, sets the priority and the note.
     export fn detailCase() = {
-        let after = TodoHarness::rowsAfter(TodoHarness::admin(), 0, TodoHarness::seeded(authzTwoLists(), [TodoHarness::seedItem(1, 1, "Milk", false)]), itemDetail(1, 2, 3, "switch banks"))
+        let after = TodoHarness::rowsAfter(TodoHarness::admin(), 0, milkInTwoLists(), itemDetail(1, 2, 3, "switch banks"))
         expect(after.items, [TodoItem {
             id: 1,
             listId: 2,

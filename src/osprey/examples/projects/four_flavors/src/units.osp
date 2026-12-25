@@ -1,6 +1,9 @@
+// osprey: types=bounded
 namespace shop;
 /// Money conversions.
 module Units {
     /// `dollars` in cents.
+    // @bound dollars in 0..10000000
+    // @ensures result in 0..1000000000
     export fn cents(dollars) = satMul(dollars, 100)
 }

@@ -114,8 +114,8 @@ fn onPost(body) = {
     textResp(201, "created task #${toString(id)}\n")
 }
 
-fn onGet(path) = {
-    perform Log.info(badge("GET") + " " + esc("2", path) + esc("2", "  ·  ${toString(perform Metrics.served())} served"))
+fn onGet(method, path) = {
+    perform Log.info(badge(method) + " " + esc("2", path) + esc("2", "  ·  ${toString(perform Metrics.served())} served"))
     match path {
         "/stats" => textResp(200, "requests=${toString(perform Metrics.served())} tasks=${toString(perform Db.count())}\n")
         _        => textResp(200, perform Db.list())
@@ -126,7 +126,7 @@ fn handleReq(method, path, _headers: string, body) = {
     perform Metrics.hit(path)
     match method {
         "POST" => onPost(body)
-        _      => onGet(path)
+        _      => onGet(method, path)
     }
 }
 

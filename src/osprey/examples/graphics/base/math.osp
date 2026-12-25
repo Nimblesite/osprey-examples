@@ -1,6 +1,5 @@
 // Pure fixed-point trigonometry and oscillator math shared by every graphics
-// scene (zero FFI externs, directly verified by `proofs/TuiAndGraphics.lean`
-// and `proofs/oracle/main.osp`).
+// scene (zero FFI externs).
 
 namespace graphics;
 

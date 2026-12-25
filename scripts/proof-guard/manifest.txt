@@ -1,0 +1,2 @@
+# [PROOF-GUARD] path | kind | evidence | runner (the kinds are described in scripts/proof-guard.sh).
+# This repository has no proof files. Anything added here must be tied to the example it is about.

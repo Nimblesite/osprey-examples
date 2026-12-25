@@ -10,4 +10,4 @@ osprey test src/osprey/examples/tui/test
 
 Repo list: Up/Down (or k/j) move, Enter browses files, q or Esc quits. File tree: Up/Down move, Enter opens a folder or shows the source, Esc goes back.
 
-[`test/`](test) swaps live HTTPS and terminal I/O for deterministic handlers to exercise full navigation and error-recovery journeys plus `@osprey/prop` cursor and viewport laws. [`proofs/TuiAndGraphics.lean`](../../../../proofs/TuiAndGraphics.lean) proves cursor bounds and the 22-row viewport visibility invariant in Lean 4.
+[`test/`](test) swaps live HTTPS and terminal I/O for deterministic handlers to exercise full navigation and error-recovery journeys plus `@osprey/prop` cursor and viewport laws.

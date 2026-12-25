@@ -1,5 +1,8 @@
+// osprey: types=bounded
 namespace shop
 (** Rounding to a step. *)
 module Rounding
     (** `value` rounded down to a multiple of `step`. *)
+    // @bound step in 1..1000000
+    // @bound value in 0..1100000000
     export nearest (step, value) = satSub (value, value % step)

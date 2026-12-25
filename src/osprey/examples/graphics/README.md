@@ -1,6 +1,6 @@
 # Osprey graphics examples
 
-> The host builds and runs below use osprey's Apple and Windows build scripts, so they run from an [osprey](https://github.com/Nimblesite/osprey) checkout: its `make` targets clone this repository into `target/downstream/osprey-examples` and pass `OSPREY_REPO`. `make test` here runs the Osprey side of each with the released compiler: 660 frames against [`headless/bridge.c`](headless/bridge.c), which has no window or GPU and prints the shader slots, compared with a golden under GC and ARC.
+> The host builds and runs below use osprey's Apple and Windows build scripts, so they run from an [osprey](https://github.com/Nimblesite/osprey) checkout: its `make` targets clone this repository into `target/downstream/osprey-examples` and pass `OSPREY_REPO`. `make test` here runs the Osprey side of each with the released compiler: 660 frames against [`headless/bridge.c`](headless/bridge.c), which has no window or GPU and prints the shader slots every 60th frame and a digest of every value pushed on every frame, compared with a golden under GC and ARC.
 
 Three real-time scenes — `kali`, `opal`, `character` — where Osprey runs the
 scene and the GPU is the rasteriser. Osprey opens the window, reads the clock,
@@ -128,7 +128,7 @@ Two things remain transcription rather than measurement. The HLSL
 constant buffer packs the slot array as `float4[6]` because a `float[24]` in a
 cbuffer would take a whole 16-byte register per element and silently misread
 every slot — the reasoning is written out in `base.hlsl`, but only a running
-frame proves it. And `rotationFromTurns` is transposed relative to its Metal
+frame shows it. And `rotationFromTurns` is transposed relative to its Metal
 twin, because Metal's `float2x2` takes columns and HLSL's takes rows; a mistake
 there compiles cleanly and spins every scene the wrong way. The pictures show
 each scene drawn, but only a frame compared with the Mac's at matched uniforms
@@ -182,7 +182,7 @@ Steps 1 to 4 need no display and no GPU. Step 5 needs a desktop session.
 
        cargo test --manifest-path src/toolchain/Cargo.toml -p osprey-cli --test graphics_scenes
 
-5. **Open a window and draw.** This is the step that actually proves the
+5. **Open a window and draw.** This is the step that actually tests the
    backend, and the only one that needs a desktop:
 
        PATH="$PWD/src/osprey/examples/graphics:$PATH" \

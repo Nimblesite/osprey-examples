@@ -39,7 +39,7 @@ by hand. [ast-map.py](map/ast-map.py), an Osprey program, checks it:
   deleted it. A `!` line may name a node that no longer exists, so the map reads both.
 
 Which C#, Rust, Python or TypeScript node belongs to which concept is a judgement by name and
-shape; only its Osprey side is proven.
+shape; only its Osprey side is checked.
 
 <!-- osprey:begin -->
 - **Osprey has a node for:** Literal values, Names and paths, String interpolation, Binary operators, Unary operators, List and array literals, Map literals, Record and object literals, Record update, Indexing and slicing, Member access, Function declarations, Lambdas and closures, Calls and arguments, Method calls, Blocks, Expression statements, Match expressions, Wildcard pattern, Literal pattern, Constructor pattern, Type-test pattern, Field pattern, List pattern, Binding pattern, Alternative patterns, Variable declarations, Assignment, Named, array and built-in types, Type parameters, Type arguments, Records, enums and tagged unions, Imports, Visibility, Namespaces, Modules with signatures, Foreign function declarations, Effect declarations, Performing and handling effects, async and await, Fibers, Channels and select, Structured doc comments, Program root.
@@ -108,7 +108,7 @@ These came from the real compilers, not from reading the definitions:
   one kind is dropped; on every parsed node it is spelled the same. `Token<BinaryOperator>`
   becomes a closed union of its kinds.
 - **C#:** a required token the grammar fixes is dropped: one with a single kind, or one kind per
-  node kind (`BinaryExpressionSyntax.OperatorToken` follows from its `kind`). The verifier proves
+  node kind (`BinaryExpressionSyntax.OperatorToken` follows from its `kind`). The verifier checks that
   each dropped token is fixed on every parsed node.
 - **Rust:** `id: NodeId` and cached `tokens`. Only declarations reachable from `Crate` are kept.
 - **Python:** node positions are `_attributes` on every node, outside `_fields`, so they are not

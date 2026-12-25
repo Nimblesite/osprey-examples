@@ -7,59 +7,31 @@
 //   node src/osprey/examples/cms/tests/e2e.mjs
 // [CMS-API], [CMS-API-TREE], [CMS-API-SAVE], [CMS-API-UPLOAD], [CMS-KINDS]
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import http from "node:http";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { EDITOR, INIT, ROOTS, SITE, build, buildEditor, createSite, git, head, out, published, root, start, stop, unused } from "./fixture.mjs";
+import { EDITOR, INIT, LONGEST, MEDIA, ROOTS, ROUTES, SITE, UNSAFE, build, buildEditor, call, clip, createSite, git, head, listed, mediaType, out, parts, published, root,
+  sha256, snapshot, start, stop, target, unused } from "./fixture.mjs";
 
 const PORT = 4399;
 const MEMORIES = ["gc", "arc"];
 const INDEX = "content/index.md";
-const PART = 786432;
 const BURST = 22;
 const SHA = /^[0-9a-f]{40}$/;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
-const REQUEST_MS = 30_000;
 
-// The site, the kinds and the unsafe paths -------------------------------------------------
+// The session's own files and identity ---------------------------------------------------------
 
-/** [CMS-KINDS] */
-const KINDS = {
-  md: "markdown", markdown: "markdown",
-  png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", svg: "image", avif: "image",
-  mp4: "video", webm: "video", mov: "video",
-  mp3: "audio", wav: "audio", ogg: "audio", m4a: "audio", flac: "audio",
+/** Files the developer keeps in hidden folders or under unsafe names: on disk and in git, never listed and never served. [CMS-PATH-SAFE] */
+const TUCKED = {
+  "content/.obsidian/note.md": "# In a hidden folder\n", "media/.cache/thumb.png": Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+  "content/has space.md": "# An unsafe name\n", "media/a&b.png": Buffer.from([0x89, 0x50, 0x4e, 0x47]),
 };
-const MEDIA = ["image", "video", "audio"];
-const kind = (file) => KINDS[path.posix.extname(file).slice(1).toLowerCase()] ?? "other";
-
-/** What the tree must list for `files`: those under the roots, hidden ones left out, sorted by path. [CMS-API-TREE] */
-function listed(files) {
-  const shown = (file) => ROOTS.includes(file.split("/")[0]) && !file.split("/").some((segment) => segment.startsWith("."));
-  return files.filter(shown).sort().map((file) => ({ path: file, kind: kind(file) }));
-}
-
-/** Every rule of [CMS-PATH-SAFE] broken one way each. */
-const UNSAFE = [
-  "../etc/passwd", "content/../x.md", ".git/config", "content/.hidden.md", "/abs.md", "src/layout.njk", "content",
-  "content//a.md", "content/a b.md", "content/a;rm.md", "content/$(x).md", "content/a'.md", "content/a\\.md", "",
-  `content/${"a".repeat(300)}.md`,
-  `content/${"a".repeat(190)}.md`, "content/..", "content/./x.md", "content/sub/.env", "content/x.md/", "media",
-  "Content/index.md", 'content/a"b.md', "content/a`b.md", "content/a$b.md", "content/a&b.md", "content/a%b.md",
-  "content/a\tb.md", "content/é.md",
-];
-
-/** The longest path the rule lets through: 200 bytes exactly, so a missing file (404), never an unsafe one (400). */
-const LONGEST = `content/${"a".repeat(189)}.md`;
-
-/** The routes that take a path, each with the request an editor would send beside it. */
-const ROUTES = [
-  { method: "GET", route: "/api/file" },
-  { method: "PUT", route: "/api/file", body: "# overwrite\n" },
-  { method: "DELETE", route: "/api/file" },
-  { method: "POST", route: "/api/upload", params: { part: 0, parts: 1 }, body: Buffer.from("x").toString("base64") },
-];
+const STARTING = { ...SITE, ...TUCKED };
+/** The unsafe paths that exist: a rule that only failed to find a file would let these through. */
+const OFF_LIMITS = [...Object.keys(TUCKED), "content/.draft.md", "media/.Thumbs.db"];
+/** The identity each session's server commits with: the default, then a configured one. [CMS-CONFIG] */
+const IDENTITY = { gc: {}, arc: { CMS_AUTHOR_NAME: "Ada O-Brien", CMS_AUTHOR_EMAIL: "ada@site.example" } };
+const signature = ({ CMS_AUTHOR_NAME = "Osprey CMS", CMS_AUTHOR_EMAIL = "cms@localhost" }) => `${CMS_AUTHOR_NAME} <${CMS_AUTHOR_EMAIL}>`;
 
 // Counted assertions, git and HTTP ------------------------------------------------------------
 
@@ -85,34 +57,6 @@ const lastSubject = (site) => git(site, "log", "-1", "--format=%s");
 const log = (site) => git(site, "log", "--format=%H").split("\n");
 const disk = (site, file) => readFileSync(path.join(site, file));
 const exists = (site, file) => existsSync(path.join(site, file));
-const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-
-/** One request over loopback HTTP, its body sent as a browser sends a string; resolves with status, Content-Type and bytes. */
-function call(port, method, target, body = "") {
-  const payload = Buffer.from(body);
-  const request = { host: "127.0.0.1", port, method, path: target, agent: false,
-    headers: { "Content-Type": "text/plain; charset=utf-8", "Content-Length": payload.length } };
-  return new Promise((resolve, reject) => {
-    const sent = http.request(request, (reply) => {
-      const chunks = [];
-      reply.on("data", (chunk) => chunks.push(chunk));
-      reply.on("end", () => resolve({ status: reply.statusCode, type: reply.headers["content-type"], body: Buffer.concat(chunks) }));
-    });
-    sent.setTimeout(REQUEST_MS, () => sent.destroy(new Error(`${method} ${target}: no reply within ${REQUEST_MS} ms`)));
-    sent.on("error", reject);
-    sent.end(payload);
-  });
-}
-
-/** The request target: every query value encoded as the editor's encodeURIComponent encodes it, `/` included. */
-function target(route, params) {
-  const query = Object.entries(params).map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("&");
-  return `${route}?${query}`;
-}
-
-/** A Content-Type without the formatting HTTP lets vary: lower case, no blanks around `;`. */
-const mediaType = (type) => (type ?? "").toLowerCase().split(";").map((part) => part.trim()).join(";");
-
 /** Assert a reply's status and Content-Type; return its bytes. `type` is the full header, or its essence alone. */
 function typed(reply, status, type, label) {
   equal(reply.status, status, `${label}: status`);
@@ -142,6 +86,11 @@ function failure(reply, status, label) {
   return parsed;
 }
 
+/** Assert a failure whose whole body is `{"error": reason}`: the exact status and the exact words. */
+function refusal(reply, status, reason, label) {
+  deepEqual(failure(reply, status, label), { error: reason }, `${label}: the reason`);
+}
+
 // The editor's requests ------------------------------------------------------------------------
 
 /** The server survived the step: no request may take it down. */
@@ -161,7 +110,7 @@ async function readText(ctx, route, file, mime) {
 }
 
 const fetched = (ctx, file) => readText(ctx, "/api/file", file, "text/plain;charset=utf-8");
-const previewed = (ctx, file) => readText(ctx, "/api/media", file, "text/plain");
+const previewed = (ctx, file) => readText(ctx, "/api/media", file, "text/plain;charset=utf-8");
 
 async function changeFile(ctx, method, file, body) {
   return json(await fileCall(ctx, method, "/api/file", file, body), 200, fileLabel(ctx, method, "/api/file", file));
@@ -184,6 +133,7 @@ function committed(ctx, reply, file, verb) {
   equal(head(ctx.site), reply.commit, `${label}: HEAD is the replied commit`);
   equal(log(ctx.site).length, ctx.made.length + 2, `${label}: one new commit`);
   equal(lastSubject(ctx.site), done, `${label}: git log -1 --format=%s`);
+  equal(git(ctx.site, "log", "-1", "--format=%an <%ae> / %cn <%ce>"), `${signature(ctx.env)} / ${signature(ctx.env)}`, `${label}: author and committer are the configured identity`);
   equal(git(ctx.site, "status", "--porcelain"), "", `${label}: working tree clean`);
   equal(published(ctx.site), ctx.live, `${label}: saving never publishes`);
   alive(ctx, label);
@@ -203,9 +153,9 @@ async function tree(ctx) {
 async function browse(ctx) {
   const page = await call(ctx.port, "GET", "/");
   const label = say(ctx, "GET /");
-  ok(typed(page, 200, "text/html", label).equals(readFileSync(path.join(EDITOR, "index.html"))), `${label}: the editor page as built`);
+  ok(typed(page, 200, "text/html;charset=utf-8", label).equals(readFileSync(path.join(EDITOR, "index.html"))), `${label}: the editor page as built`);
   ok(page.body.includes('id="osprey-root"'), `${label}: the page holds the Osprey Native root`);
-  for (const [file, type] of [["host.js", "text/javascript"], ["host.css", "text/css"]]) {
+  for (const [file, type] of [["host.js", "text/javascript;charset=utf-8"], ["host.css", "text/css;charset=utf-8"]]) {
     ok(typed(await call(ctx.port, "GET", `/${file}`), 200, type, `${label} ${file}`).equals(readFileSync(path.join(EDITOR, file))), `${label}: ${file} as built`);
   }
   await tree(ctx);
@@ -220,7 +170,7 @@ async function browse(ctx) {
 /** Only Markdown is edited as text: every other file under the roots is a 400. */
 async function notText(ctx) {
   for (const file of shown(ctx, ...MEDIA, "other")) {
-    failure(await fileCall(ctx, "GET", "/api/file", file), 400, fileLabel(ctx, "GET", "/api/file", file));
+    refusal(await fileCall(ctx, "GET", "/api/file", file), 400, notMarkdown(file), fileLabel(ctx, "GET", "/api/file", file));
   }
 }
 
@@ -237,8 +187,28 @@ async function preview(ctx) {
 /** A missing file is a 404 with a reason, never an empty page or an empty preview. */
 async function missing(ctx) {
   for (const [route, file] of [["/api/file", "content/missing.md"], ["/api/media", "media/missing.png"]]) {
-    failure(await fileCall(ctx, "GET", route, file), 404, fileLabel(ctx, "GET", route, file));
+    refusal(await fileCall(ctx, "GET", route, file), 404, `${file} does not exist`, fileLabel(ctx, "GET", route, file));
   }
+}
+
+/** Requests the API has no answer for, each refused in its own words: no `path`, the wrong kind of file for the route, no such route. */
+async function misdirected(ctx) {
+  const before = head(ctx.site);
+  for (const { method, route, body } of ROUTES) {
+    refusal(await call(ctx.port, method, route, body), 400, "path is required", say(ctx, `${method} ${route} without a path`));
+  }
+  for (const file of [...shown(ctx, ...MEDIA, "other"), "media/new.txt"]) {
+    refusal(await fileCall(ctx, "PUT", "/api/file", file, "# text\n"), 400, notMarkdown(file), fileLabel(ctx, "PUT", "/api/file", file));
+  }
+  for (const file of shown(ctx, "markdown", "other")) {
+    refusal(await fileCall(ctx, "GET", "/api/media", file), 400, notMedia(file), fileLabel(ctx, "GET", "/api/media", file));
+  }
+  for (const [method, route] of [["GET", "/api/nope"], ["POST", "/api/tree"], ["GET", "/api/file/extra"], ["DELETE", "/"]]) {
+    refusal(await call(ctx.port, method, route), 404, `no route for ${method} ${route}`, say(ctx, `${method} ${route}`));
+  }
+  refusal(await fileCall(ctx, "DELETE", "/api/file", "content/blog"), 404, "content/blog does not exist", say(ctx, "DELETE /api/file content/blog, a folder"));
+  equal(head(ctx.site), before, say(ctx, "misdirected requests: no new commit"));
+  settled(ctx, "misdirected requests");
 }
 
 /** Edit the home page and save it; save the same text again, which changes nothing. */
@@ -264,8 +234,8 @@ async function nestedPage(ctx) {
   await tree(ctx);
   await removedFromSite(ctx, file);
   const before = head(ctx.site);
-  failure(await fileCall(ctx, "DELETE", "/api/file", file), 404, say(ctx, `DELETE ${file} again`));
-  failure(await fileCall(ctx, "GET", "/api/file", file), 404, say(ctx, `GET /api/file ${file} after the delete`));
+  refusal(await fileCall(ctx, "DELETE", "/api/file", file), 404, `${file} does not exist`, say(ctx, `DELETE ${file} again`));
+  refusal(await fileCall(ctx, "GET", "/api/file", file), 404, `${file} does not exist`, say(ctx, `GET /api/file ${file} after the delete`));
   equal(head(ctx.site), before, say(ctx, `delete of the missing ${file}: no new commit`));
 }
 
@@ -298,21 +268,16 @@ async function removedFromSite(ctx, file) {
 /** Media is deleted like a page, and committed as such. */
 const deletedMedia = (ctx) => removedFromSite(ctx, "media/notes.txt");
 
-/** A deterministic clip: `size` bytes holding every byte value, NUL included. */
-function clip(size) {
-  const bytes = Buffer.allocUnsafe(size);
-  let state = 0x9e3779b9;
-  for (let index = 0; index < size; index += 1) {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    bytes[index] = (state >>> 24) ^ (index & 0xff);
-  }
-  return bytes;
+/** After `what`, nothing was written and the server still answers. */
+function settled(ctx, what) {
+  equal(git(ctx.site, "status", "--porcelain"), "", say(ctx, `${what}: nothing written, working tree clean`));
+  alive(ctx, say(ctx, `after the ${what}`));
 }
 
-/** The base64 of `bytes` in parts of PART characters, as the editor splits it. */
-function parts(bytes) {
-  const encoded = bytes.toString("base64");
-  return Array.from({ length: Math.ceil(encoded.length / PART) }, (_, index) => encoded.slice(index * PART, (index + 1) * PART));
+/** `file` is not on the site and no commit was made since `before`. */
+function absent(ctx, file, before, label) {
+  ok(!exists(ctx.site, file), `${label}: the target was not created`);
+  equal(head(ctx.site), before, `${label}: no new commit`);
 }
 
 /** Send every part of `bytes` to `file` in order: the early parts are only acknowledged and commit nothing; the last reply is returned. */
@@ -322,8 +287,7 @@ async function deliver(ctx, file, bytes) {
   for (const [index, body] of split.slice(0, -1).entries()) {
     const label = say(ctx, `POST /api/upload ${file} part ${index} of ${split.length}`);
     equal(json(await send(ctx, file, { part: index, parts: split.length }, body), 200, label).received, index, `${label}: {"received": ${index}}`);
-    ok(!exists(ctx.site, file), `${label}: the target is left as it was`);
-    equal(head(ctx.site), before, `${label}: no commit`);
+    absent(ctx, file, before, label);
   }
   const last = split.length - 1;
   return json(await send(ctx, file, { part: last, parts: split.length }, split.at(-1)), 200, say(ctx, `POST /api/upload ${file} part ${last} of ${split.length}`));
@@ -355,50 +319,54 @@ async function uploadedToSite(ctx, file, size) {
 
 const uploadedImage = (ctx) => uploadedToSite(ctx, "content/picture.png", 70_000);
 
-/** The uploads the server must refuse: out of order, out of range, undecodable, or not a media kind. */
+const BAD_RANGE = "part must satisfy 0 <= part < parts <= 4096";
+const NO_NUMBER = "parseInt: invalid integer";
+const BAD_SIZE = "a part must hold 1 to 786432 bytes of base64";
+const MAX_PART_BYTES = 786_432;
+const notMedia = (file) => `${file} is not an image, video or audio file`;
+const notMarkdown = (file) => `${file} is not a Markdown file`;
+
+/** The uploads the server must refuse, each with the reason it gives: out of order, out of range, no number, too big, empty, undecodable, or not a media kind. */
 function refused(split) {
   const small = split[0];
   return [
-    ["media/oops.mp4", { part: 1, parts: 2 }, split[1]],
-    ["media/oops.mp4", { part: 2, parts: 2 }, small],
-    ["media/oops.mp4", { part: -1, parts: 2 }, small],
-    ["media/oops.mp4", { part: 0, parts: 0 }, small],
-    ["media/oops.mp4", { part: 0, parts: 4097 }, small],
-    ["media/oops.mp4", { part: 0 }, small],
-    ["media/oops.mp4", { parts: 1 }, small],
-    ["media/oops.mp4", { part: "x", parts: 1 }, small],
-    ["media/oops.mp4", { part: 0, parts: 1 }, "!!!!not base64!!!!"],
-    ["media/big.bin", { part: 0, parts: 1 }, small],
-    ["content/note.md", { part: 0, parts: 1 }, small],
+    ["media/oops.mp4", { part: 1, parts: 2 }, split[1], "part 0 of media/oops.mp4 has not arrived"],
+    ["media/oops.mp4", { part: 2, parts: 2 }, small, BAD_RANGE],
+    ["media/oops.mp4", { part: -1, parts: 2 }, small, BAD_RANGE],
+    ["media/oops.mp4", { part: 0, parts: 0 }, small, BAD_RANGE],
+    ["media/oops.mp4", { part: 0, parts: 4097 }, small, BAD_RANGE],
+    ["media/oops.mp4", { part: 0 }, small, NO_NUMBER],
+    ["media/oops.mp4", { parts: 1 }, small, NO_NUMBER],
+    ["media/oops.mp4", { part: "x", parts: 1 }, small, NO_NUMBER],
+    ["media/oops.mp4", { part: 0, parts: 2 }, "", BAD_SIZE],
+    ["media/oops.mp4", { part: 0, parts: 2 }, "A".repeat(MAX_PART_BYTES + 1), BAD_SIZE],
+    ["media/big.bin", { part: 0, parts: 1 }, small, notMedia("media/big.bin")],
+    ["content/note.md", { part: 0, parts: 1 }, small, notMedia("content/note.md")],
   ];
 }
 
-/** Each refused upload is a 4xx with a reason that leaves its target and the log as they were. */
+/** Each refused upload is a 400 with its own reason that leaves its target and the log as they were. */
 async function rejectedUploads(ctx) {
   const attempts = refused(parts(clip(590_000)));
   const before = head(ctx.site);
-  for (const [file, params, body] of attempts) {
+  const untouched = async (label, file) => absent(ctx, file, before, label);
+  for (const [file, params, body, reason] of attempts) {
     const label = say(ctx, `POST /api/upload ${file} ${JSON.stringify(params)}`);
-    failure(await send(ctx, file, params, body), "4xx", label);
-    ok(!exists(ctx.site, file), `${label}: the target was not created`);
-    equal(head(ctx.site), before, `${label}: no new commit`);
+    equal(failure(await send(ctx, file, params, body), 400, label).error, reason, `${label}: the reason`);
+    await untouched(label, file);
   }
-  alive(ctx, say(ctx, `after ${attempts.length} refused uploads`));
+  const garbled = say(ctx, "POST /api/upload media/oops.mp4 with a body that is not base64");
+  const why = failure(await send(ctx, "media/oops.mp4", { part: 0, parts: 1 }, "!!!!not base64!!!!"), 400, garbled).error;
+  ok(why.startsWith("the parts of media/oops.mp4 are not valid base64: "), `${garbled}: the reason, got ${why}`);
+  await untouched(garbled, "media/oops.mp4");
+  const edge = say(ctx, "POST /api/upload media/oops.mp4 part 0 of 4096, a part of exactly 786432 bytes");
+  deepEqual(json(await send(ctx, "media/oops.mp4", { part: 0, parts: 4096 }, "A".repeat(MAX_PART_BYTES)), 200, edge), { received: 0 }, `${edge}: accepted`);
+  await untouched(edge, "media/oops.mp4");
+  alive(ctx, say(ctx, `after ${attempts.length + 1} refused uploads`));
 }
 
 /** The editor retries the refused upload in order and it works: a failed upload must not jam its path. */
 const retriedUpload = (ctx) => uploadedToSite(ctx, "media/oops.mp4", 590_000);
-
-/** Every entry of the site outside `.git`: its path and, for a file, the hash of its bytes. */
-function snapshot(site) {
-  return readdirSync(site, { recursive: true, withFileTypes: true })
-    .filter((entry) => path.relative(site, entry.parentPath).split(path.sep)[0] !== ".git")
-    .map((entry) => {
-      const full = path.join(entry.parentPath, entry.name);
-      return `${path.relative(site, full)}${entry.isFile() ? ` ${sha256(readFileSync(full))}` : ""}`;
-    })
-    .sort();
-}
 
 /** One unsafe path against every route that takes one: 400 with a reason, and no commit. */
 async function refusedPath(ctx, unsafe, before) {
@@ -415,19 +383,18 @@ async function unsafePaths(ctx) {
   const outside = path.resolve(ctx.site, "..", "etc", "passwd");
   ok(!existsSync(outside), say(ctx, `control: ${path.relative(root, outside)} does not exist beforehand`));
   const [untouched, config] = [snapshot(ctx.site), readFileSync(path.join(ctx.site, ".git/config"))];
-  for (const unsafe of UNSAFE) await refusedPath(ctx, unsafe, before);
+  for (const unsafe of [...UNSAFE, ...OFF_LIMITS]) await refusedPath(ctx, unsafe, before);
   deepEqual(snapshot(ctx.site), untouched, say(ctx, "unsafe paths: nothing on disk was written, removed or changed"));
   ok(readFileSync(path.join(ctx.site, ".git/config")).equals(config), say(ctx, "unsafe paths: .git/config is untouched"));
   ok(!existsSync(outside), say(ctx, "unsafe paths: nothing was written beside the site"));
-  equal(git(ctx.site, "status", "--porcelain"), "", say(ctx, "unsafe paths: working tree clean"));
-  alive(ctx, say(ctx, "after the unsafe paths"));
+  settled(ctx, "unsafe paths");
 }
 
 /** The 200-byte path is the longest the rule lets through: a missing file (404), never an unsafe one (400). */
 async function longestPath(ctx) {
   equal(Buffer.byteLength(LONGEST), 200, "control: the longest accepted path is 200 bytes");
   const before = head(ctx.site);
-  failure(await call(ctx.port, "GET", target("/api/file", { path: LONGEST })), 404, say(ctx, "GET /api/file <200 bytes>"));
+  refusal(await call(ctx.port, "GET", target("/api/file", { path: LONGEST })), 404, `${LONGEST} does not exist`, say(ctx, "GET /api/file <200 bytes>"));
   equal(head(ctx.site), before, say(ctx, "GET /api/file <200 bytes>: no new commit"));
 }
 
@@ -441,6 +408,8 @@ async function history(ctx, moment) {
   deepEqual(reply.commits.map(({ sha, subject }) => ({ sha, subject })), made.slice(0, 20), `${label}: newest first, with the session's subjects`);
   reply.commits.forEach((commit, index) => ok(typeof commit.date === "string" && commit.date.length > 0, `${label}: commit ${index} has a date`));
   deepEqual(log(ctx.site).slice(0, reply.commits.length), reply.commits.map((commit) => commit.sha), `${label}: git log agrees`);
+  const dates = git(ctx.site, "log", `-${reply.commits.length}`, "--format=%cI").split("\n");
+  deepEqual(reply.commits.map((commit) => commit.date), dates, `${label}: each date is its commit's, in strict ISO 8601`);
 }
 
 /** The history before and after more saves than it lists. */
@@ -460,6 +429,7 @@ async function unpublished(ctx, label) {
   const expected = Number(git(ctx.site, "rev-list", "--count", `${ctx.live}..HEAD`));
   equal(status.unpublished, expected, `${label}: unpublished counts the commits since the last publish`);
   equal(status.remote, true, `${label}: the site has a remote to publish to`);
+  deepEqual(Object.entries(status).sort(), [["reason", ""], ["remote", true], ["unpublished", expected]], `${label}: the whole status, with no reason`);
   return status.unpublished;
 }
 
@@ -481,20 +451,36 @@ async function publishSteps(ctx) {
   alive(ctx, label);
 }
 
+/** A site with no remote to publish to: the status counts nothing and gives git's reason, and publishing fails with that reason as a 500. [CMS-PUBLISH] */
+async function noRemote(ctx) {
+  const label = say(ctx, "no remote");
+  const branch = git(ctx.site, "rev-parse", "--abbrev-ref", "HEAD");
+  ok(await unpublished(ctx, `${label} before`) > 0, `${label}: there are saved changes waiting`);
+  git(ctx.site, "branch", "--unset-upstream");
+  const status = json(await call(ctx.port, "GET", "/api/status"), 200, `${label}: GET /api/status`);
+  ok(typeof status.reason === "string" && status.reason.includes("no upstream configured for branch"), `${label}: git's reason, got ${status.reason}`);
+  deepEqual(Object.entries(status).sort(), [["reason", status.reason], ["remote", false], ["unpublished", 0]], `${label}: nothing counted, no remote`);
+  refusal(await call(ctx.port, "POST", "/api/publish"), 500, status.reason, `${label}: POST /api/publish`);
+  equal(published(ctx.site), ctx.live, `${label}: nothing was published`);
+  git(ctx.site, "branch", `--set-upstream-to=origin/${branch}`);
+  ok(await unpublished(ctx, `${label} restored`) > 0, `${label}: the saved changes still wait`);
+  alive(ctx, label);
+}
+
 /** One editor session, in the order an editor lives it. */
 const STEPS = [
-  browse, editHome, publishSteps, nestedPage, namedPage, emptiedPage, deletedMedia,
-  uploaded, uploadedImage, rejectedUploads, retriedUpload, unsafePaths, longestPath, historySteps, publishSteps,
+  browse, misdirected, editHome, publishSteps, nestedPage, namedPage, emptiedPage, deletedMedia,
+  uploaded, uploadedImage, rejectedUploads, retriedUpload, unsafePaths, longestPath, historySteps, noRemote, publishSteps,
 ];
 
 /** One editor session against the server built for `memory`. */
 async function session(memory) {
   const binary = build(memory);
   const site = path.join(out, `site-${memory}`);
-  createSite(site);
-  const ctx = { memory, site, port: PORT, files: new Set(Object.keys(SITE)), made: [], init: head(site), live: head(site), server: null };
+  createSite(site, STARTING);
+  const ctx = { memory, site, port: PORT, files: new Set(Object.keys(SITE)), env: IDENTITY[memory], made: [], init: head(site), live: head(site), server: null };
   equal(log(site).length, 1, say(ctx, "the site starts with one commit"));
-  deepEqual(git(site, "ls-files").split("\n"), Object.keys(SITE).sort(), say(ctx, "the site holds the files the developer committed"));
+  deepEqual(git(site, "ls-files").split("\n"), Object.keys(STARTING).sort(), say(ctx, "the site holds the files the developer committed"));
   await unused(PORT);
   try {
     ctx.server = await start(ctx, binary);

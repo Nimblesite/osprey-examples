@@ -42,6 +42,10 @@ module TaskBoardTests {
         { text: ui.text, rawStates: ui.rawStates, cursor: cursor, status: status, count: serverCount }
     }
 
+    /// What an empty board says, and how the footer starts once there is a task.
+    fn emptyBoard() = "no tasks yet"
+    fn cursorLine() = "cursor on task "
+
     fn inClampRange(v, hi) = match hi <= 0 {
         true => v == 0
         false => v >= 0 && v < hi
@@ -54,8 +58,8 @@ module TaskBoardTests {
         expect(out.cursor, 0)
         expect(out.status, "refreshed from server")
         PropAssert::hasAll(out.text, [
-            "no tasks yet", "added task from TUI #1", "added task from TUI #2",
-            "cursor on task ", " of 2", "goodbye!"
+            emptyBoard(), "added task from TUI #1", "added task from TUI #2",
+            cursorLine(), " of 2", "goodbye!"
         ])
     }
 
@@ -65,6 +69,34 @@ module TaskBoardTests {
         expect(contains(out.text, "goodbye!"), true)
     })
 
+    /// Each move key moves the cursor by exactly one row, and stops at both ends.
+    export fn cursorStepsOneRowCase() = {
+        let after = fn(keys) => runClient(listConcat(["a", "a", "a"], keys))
+        let cursors = mapList([[], ["j"], ["Down"], ["j", "j"], ["j", "j", "j"], ["j", "j", "k"], ["j", "Up"], ["k"]],
+            fn(keys) => after(keys).cursor)
+        expect(cursors, [0, 1, 1, 2, 2, 1, 0, 0])
+        let moved = after(["j", "j", "k"])
+        expect(moved.count, 3)
+        PropAssert::hasAll(moved.text, [cursorLine(), " of 3", TerminalUi::invert(" #2 ")])
+        expect(contains(moved.text, TerminalUi::invert(" #4 ")), false)
+    }
+
+    /// The empty board says so; a board with rows names the cursor's row and the row count.
+    export fn emptyAndFilledScreensCase() = {
+        let empty = TaskBoard::screen("", 0, "ready")
+        let one = TaskBoard::screen("#1 only\n", 0, "ready")
+        expect(contains(empty, emptyBoard()), true)
+        expect(contains(empty, cursorLine()), false)
+        expect(contains(one, emptyBoard()), false)
+        PropAssert::hasAll(one, [cursorLine(), " of 1", TerminalUi::invert(" #1 "), "only", "ready"])
+        expect(mapList(["", "\n", "#1 a\n", "#1 a\n#2 b\n"], TaskBoard::rowCount), [0, 1, 1, 2])
+    }
+
+    fn clampModel(x, hi) = match hi <= 0 || x < 0 {
+        true => 0
+        false => match x < hi { true => x false => satSub(hi, 1) }
+    }
+
     export fn clampAndRowCountPropertiesCase() = {
         let cfg = PropAssert::config(150, 7)
         let pairGen = GenCollections::pair(Gen::intIn(-1000, 1000), Gen::intIn(-10, 200))
@@ -72,6 +104,10 @@ module TaskBoardTests {
 
         PropAssert::holds("clamp stays in [0, max(0, hi-1)]", cfg, pairGen, showPair, fn(p) =>
             inClampRange(TaskBoard::clamp(p.first, p.second), p.second))
+        PropAssert::holds("clamp answers x inside the list, the last row above it and 0 below it", cfg, pairGen, showPair, fn(p) =>
+            TaskBoard::clamp(p.first, p.second) == clampModel(p.first, p.second))
+        expect(mapList([{ x: 5, hi: 10 }, { x: 9, hi: 10 }, { x: 10, hi: 10 }, { x: -1, hi: 10 }, { x: 3, hi: 0 }, { x: 0, hi: 1 }],
+            fn(c) => TaskBoard::clamp(c.x, c.hi)), [5, 9, 9, 0, 0, 0])
         PropAssert::holdsInt("rowCount counts newline-terminated task rows", cfg, 0, 30, fn(n) =>
             TaskBoard::rowCount(fold(range(0, n), "", fn(acc, i) => "${acc}#${toString(satAdd(i, 1))} task\n")) == n)
         PropAssert::falsifies("planted bug: unclamped cursor fails clamp invariant", cfg, pairGen, showPair, fn(p) =>
@@ -81,4 +117,6 @@ module TaskBoardTests {
 
 test("task board full interactive journey (add, move, clamp, refresh, quit)", TaskBoardTests::fullBoardJourneyCase)
 test("task board quits cleanly on Esc and readKey error", TaskBoardTests::escapeAndEofQuitCase)
+test("each move key moves the cursor one row and stops at both ends", TaskBoardTests::cursorStepsOneRowCase)
+test("empty and filled boards render their own cursor line; rowCount exact values", TaskBoardTests::emptyAndFilledScreensCase)
 test("property laws: clamp bounds, rowCount accuracy and planted bug", TaskBoardTests::clampAndRowCountPropertiesCase)

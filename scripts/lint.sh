@@ -43,6 +43,10 @@ for dir in src/osprey/examples/*/; do
 done
 node scripts/check-links.mjs
 
+echo "==> No untied proof, unbacked claim or hollow assertion [PROOF-GUARD]"
+scripts/proof-guard.sh
+scripts/proof-guard.test.sh
+
 echo "==> Duplication (.deslop.toml) [REPO-DUPLICATION]"
 [ "$(target/bin/deslop --version 2>/dev/null)" = "deslop $(sed -n 's/^version=//p' scripts/install-deslop.sh)" ] || scripts/install-deslop.sh target/bin
 target/bin/deslop . --nohtml --nojson --output target/deslop-report --log-to-console --log-level error --no-color
@@ -51,7 +55,7 @@ echo "==> Osprey project lints (--analyse --warnings-as-errors, redundant-annota
 while IFS= read -r manifest; do
   grep -qxF 'redundant-annotation = "deny"' "$manifest" || { echo "$manifest must deny redundant-annotation"; exit 1; }
   "$osprey" "$(dirname "$manifest")" --check --analyse --warnings-as-errors --quiet
-done < <(tracked 'src/osprey/examples/**/osprey.toml' 'proofs/**/osprey.toml')
+done < <(tracked 'src/osprey/examples/**/osprey.toml')
 
 echo "==> Shell and workflows"
 tool shellcheck-py==0.12.0.1 shellcheck "${shell[@]}"

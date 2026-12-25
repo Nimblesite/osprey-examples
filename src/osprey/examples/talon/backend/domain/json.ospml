@@ -36,20 +36,24 @@ module Json : JsonApi
         low = code % 16
         "\\u00" + take (drop digits high) 1 + take (drop digits low) 1
 
+    // `fromCodePoint 0` is refused, so NUL is spelled as its literal.
     escapeControl (source, code) =
-        character = fromCodePoint code ?: ""
+        character = match code
+            0 => "\0"
+            _ => fromCodePoint code ?: ""
         match contains source character
             true => replace source character (controlEscape code) ?: source
             false => source
 
     // Escape original slashes first; later JSON escapes must remain single.
-    // Runtime strings cannot contain NUL, so representable controls start at 1.
+    // Every control character leaves as `\u00XX`, NUL included: a raw NUL
+    // would cut the document short for any reader that stops at it.
     // Folding over the control range needs no counter, so escaping is total.
     escape s =
         bslash = "\\"
         quote = "\""
         step = replace s bslash (bslash + bslash) ?: ""
-        range (1, 32) |> fold (replace step quote (bslash + quote) ?: "") escapeControl
+        range (0, 32) |> fold (replace step quote (bslash + quote) ?: "") escapeControl
 
     quote s =
         quote = "\""

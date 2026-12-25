@@ -22,6 +22,8 @@ module JsonCases
         check "backslash" "${q}path${q}:${q}C:${bs}${bs}tmp${q}" (Json::strField "path" "C:${bs}tmp")
         check "backslash before quote stays two escapes" "${q}s${q}:${q}${bs}${bs}${bs}${q}${q}" (Json::strField "s" "${bs}${q}")
         check "control characters escape to hex" "${q}c${q}:${q}${bs}u0009${bs}u001f${q}" (Json::strField "c" ((fromCodePoint 9 ?: "") + (fromCodePoint 31 ?: "")))
+        check "NUL escapes to its hex form, never a raw byte" "${q}c${q}:${q}a${bs}u0000b${bs}u0000${q}" (Json::strField "c" "a\0b\0")
+        check "control characters either side of sixteen" "${q}c${q}:${q}${bs}u000f${bs}u0010${bs}u0011${q}" (Json::strField "c" ((fromCodePoint 15 ?: "") + (fromCodePoint 16 ?: "") + (fromCodePoint 17 ?: "")))
         check "empty value" "${q}note${q}:${q}${q}" (Json::strField "note" "")
 
     hasKey doc index count = Json::everyRow index count (\i => Json::scalar doc "[${i}].k" == "ok")
@@ -39,8 +41,18 @@ module JsonCases
             { label = "validArray accepts bounded array", expected = true, source = rows, limit = 2 },
             { label = "validArray rejects non-array", expected = false, source = "{}", limit = 2 },
             { label = "validArray rejects invalid json", expected = false, source = "[", limit = 2 },
-            { label = "validArray rejects oversize array", expected = false, source = rows, limit = 0 }
+            { label = "validArray rejects oversize array", expected = false, source = rows, limit = 0 },
+            { label = "validArray accepts an array exactly at its limit", expected = true, source = rows, limit = 1 },
+            { label = "validArray accepts the empty array", expected = true, source = "[]", limit = 0 },
+            { label = "validArray rejects a first row without the key", expected = false, source = "[{${q}z${q}:1},{${q}k${q}:${q}ok${q}}]", limit = 2 },
+            { label = "validArray rejects a second row without the key", expected = false, source = "[{${q}k${q}:${q}ok${q}},{${q}z${q}:1}]", limit = 2 },
+            { label = "validArray rejects a last row without the key", expected = false, source = "[{${q}k${q}:${q}ok${q}},{${q}k${q}:${q}ok${q}},{${q}z${q}:1}]", limit = 3 },
+            { label = "validArray accepts three keyed rows", expected = true, source = "[{${q}k${q}:${q}ok${q}},{${q}k${q}:${q}ok${q}},{${q}k${q}:${q}ok${q}}]", limit = 3 }
         ] (\row => check row.label row.expected (Json::validArray row.source row.limit hasKey))
+        check "everyRow stops at the first refused row" false (Json::everyRow 0 3 (\index => index == 0))
+        check "everyRow visits every index" false (Json::everyRow 0 2 (\index => index != 1))
+        check "everyRow accepts when each row is accepted" true (Json::everyRow 0 3 (\index => index < 3))
+        check "everyRow of no rows is true" true (Json::everyRow 3 3 (\_index => false))
         check "getOr reads present field" "ok" (Json::getOr "{${q}k${q}:${q}ok${q}}" "k" "fallback")
         check "getOr returns fallback when absent" "fallback" (Json::getOr "{}" "k" "fallback")
 

@@ -14,7 +14,7 @@ _osprey = $(or $(OSPREY),$(COMPILER),$(_compiler))
 # Osprey's AST at the released tag. The osprey canary passes its own checkout's ast.td instead [EXAMPLES-CANARY].
 OSPREY_AST ?=
 _ast_map := src/osprey/examples/ast_map
-_laid := src/osprey/packages/express src/osprey/packages/json src/osprey/packages/prop src/osprey/packages/.lock
+_laid := src/osprey/packages/bounded src/osprey/packages/express src/osprey/packages/json src/osprey/packages/prop src/osprey/packages/.lock
 
 # Standard Targets ([MAKE-TARGETS])
 .PHONY: setup build lint test ci clean
@@ -37,14 +37,14 @@ build: setup
 lint: setup
 	OSPREY="$(_osprey)" scripts/lint.sh
 
-## test: Phase 2 + 3 — fail-fast checks, goldens, E2E journeys, formal proofs and coverage gate under GC, ARC and ownership. ONLY="handlers talon" narrows it.
+## test: Phase 2 + 3 — fail-fast checks, goldens, E2E journeys and coverage gate under GC, ARC and ownership. ONLY="handlers talon" narrows it.
 test: setup
 	$(RM) target/coverage
 	FAIL_FAST=1 OSPREY_COVERAGE_DIR="$(abspath target/coverage)" scripts/test.sh "$(_osprey)" $(ONLY)
-	$(if $(ONLY),,$(MAKE) _proofs _coverage_check)
+	$(if $(ONLY),,$(MAKE) _coverage_check)
 
-## ci: Local simulation of all three CI phases: lint, proofs, build, cached tests with coverage, then coverage gate.
-ci: lint _proofs build
+## ci: Local simulation of all three CI phases: lint, build, cached tests with coverage, then coverage gate.
+ci: lint build
 	$(MAKE) _test_cached
 	$(MAKE) _coverage_check
 
@@ -53,9 +53,6 @@ clean:
 	$(RM) target $(_laid)
 
 # Private Maintainer Helpers (underscore-prefixed, kept out of .PHONY per [MAKE-TIGHT])
-_proofs: setup
-	OSPREY="$(_osprey)" scripts/verify-proofs.sh
-
 _test_cached:
 	$(RM) target/coverage
 	FAIL_FAST=1 OSPREY_COVERAGE_DIR="$(abspath target/coverage)" scripts/test.sh --run-cached "$(_osprey)" $(ONLY)

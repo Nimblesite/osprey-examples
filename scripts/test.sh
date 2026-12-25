@@ -153,6 +153,10 @@ run_doctests() {
         { echo "expected $want passing doctests, got $((ran - theirs)) ($ran run, $theirs of them in ${package:-no package})"; return 1; }
 }
 
+cleanarch_journey() {
+    CLEANARCH_BIN_GC="$(bin_of cleanarch_todo gc)" CLEANARCH_BIN_ARC="$(bin_of cleanarch_todo arc)" node "$here/scripts/test-cleanarch.mjs"
+}
+
 cleanarch_todo() {
     for m in gc arc; do
         if [ "$mode" != run ]; then
@@ -160,11 +164,12 @@ cleanarch_todo() {
             check "cleanarch_todo suite builds [$m]" prebuild_suite "$examples/cleanarch_todo/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "cleanarch_todo suite [$m]" run_suite "$examples/cleanarch_todo/test" "$m" cleanarch_todo 107
+            check "cleanarch_todo suite [$m]" run_suite "$examples/cleanarch_todo/test" "$m" cleanarch_todo 110
         fi
     done
     if [ "$mode" != build ]; then
         check "cleanarch_todo doctests" run_doctests "$examples/cleanarch_todo" 22
+        check "cleanarch_todo HTTP E2E [gc, arc]" cleanarch_journey
     fi
 }
 
@@ -177,6 +182,57 @@ cms_journey() {
     node "$examples/cms/tests/e2e.mjs"
 }
 
+# The server must refuse to start on an unsafe setting, saying which [CMS-CONFIG]: these settings reach a shell
+# line, so a server that starts instead (it is stopped after five seconds) fails the check.
+cms_refuses() {
+    local want=$1 bin got pid tick=0
+    bin=$(bin_of cms gc)
+    shift
+    [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
+    got=$(mktemp)
+    env -i PATH="$PATH" "$@" "$bin" >"$got" 2>&1 &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null && [ "$tick" -lt 50 ]; do sleep 0.1; tick=$((tick + 1)); done
+    if kill "$pid" 2>/dev/null; then echo "the server started with: $*"; rm -f "$got"; return 1; fi
+    diff -u "$got" <(printf 'Osprey CMS cannot start: %s\n' "$want") && rm -f "$got"
+}
+
+# A site with a single root folder starts: the refusals above must not be all the server can do.
+cms_starts() {
+    local bin site got pid tick=0 port rc=0
+    bin=$(bin_of cms gc)
+    [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
+    port=$(node "$here/scripts/http-journey.mjs") || return 1
+    site=$(mktemp -d)
+    got="$site.out"
+    env -i PATH="$PATH" "CMS_REPO=$site" CMS_ROOTS=content "CMS_PORT=$port" "$bin" >"$got" 2>&1 &
+    pid=$!
+    while ! grep -qF "Osprey CMS editing $site on http://127.0.0.1:$port/" "$got" && [ "$tick" -lt 50 ]; do sleep 0.1; tick=$((tick + 1)); done
+    [ "$tick" -lt 50 ] || { cat "$got"; rc=1; }
+    kill "$pid" 2>/dev/null
+    rm -rf "$got" "$site"
+    return "$rc"
+}
+
+cms_settings() {
+    local site repo quotes="CMS_AUTHOR_NAME and CMS_AUTHOR_EMAIL may not hold quotes or line breaks" setting
+    site=$(mktemp -d)
+    repo="CMS_REPO=$site"
+    check "cms refuses a missing repository" cms_refuses "CMS_REPO must name the site's git working tree"
+    check "cms refuses a repository path with a space" cms_refuses "CMS_REPO may only use A-Z a-z 0-9 . _ - /: /tmp/a b" "CMS_REPO=/tmp/a b"
+    for setting in "content,../etc" ".git" "" "content," "a/b" "a;b" "content,.hidden"; do
+        check "cms refuses the roots '$setting'" cms_refuses "CMS_ROOTS must be plain folder names: $setting" "$repo" "CMS_ROOTS=$setting"
+    done
+    check "cms starts with one root folder" cms_starts
+    for setting in abc "" 12x; do
+        check "cms refuses the port '$setting'" cms_refuses "CMS_PORT must be a whole number: $setting" "$repo" "CMS_PORT=$setting"
+    done
+    for setting in "CMS_AUTHOR_NAME=a'b" $'CMS_AUTHOR_NAME=a\nb' $'CMS_AUTHOR_NAME=a\rb' "CMS_AUTHOR_EMAIL=x'@y" $'CMS_AUTHOR_EMAIL=a\nb' $'CMS_AUTHOR_EMAIL=a\rb'; do
+        check "cms refuses an author setting with a quote or line break" cms_refuses "$quotes" "$repo" "$setting"
+    done
+    rmdir "$site"
+}
+
 cms() {
     for m in gc arc; do
         if [ "$mode" != run ]; then
@@ -184,10 +240,11 @@ cms() {
             check "cms suite builds [$m]" prebuild_suite "$examples/cms/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "cms suite [$m]" run_suite "$examples/cms/test" "$m" cms 2
+            check "cms suite [$m]" run_suite "$examples/cms/test" "$m" cms 3
         fi
     done
     if [ "$mode" != build ]; then
+        cms_settings
         check "cms API journey [gc, arc]" cms_journey
     fi
 }
@@ -260,13 +317,49 @@ profiling() {
     fi
 }
 
+# A planted bug must be refused at compile time with the named diagnostic [EXAMPLES-BOUNDED]: the project is
+# copied beside a link to the laid packages, one file is edited, and `--check` has to fail with `want`.
+bounded_refuses() {
+    local file=$1 edit=$2 want=$3 tmp copy log
+    tmp=$(mktemp -d)
+    copy=$tmp/src/osprey/examples/projects/four_flavors
+    mkdir -p "$(dirname "$copy")"
+    cp -R "$examples/projects/four_flavors" "$copy"
+    ln -s "$here/src/osprey/packages" "$tmp/src/osprey/packages"
+    sed "$edit" "$examples/projects/four_flavors/src/$file" >"$copy/src/$file"
+    if cmp -s "$examples/projects/four_flavors/src/$file" "$copy/src/$file"; then
+        rm -rf "$tmp"; echo "the edit '$edit' changed nothing in $file"; return 1
+    fi
+    if log=$("$osprey" "$copy" --check --quiet 2>&1); then
+        rm -rf "$tmp"; echo "compiled with the planted bug: $edit"; return 1
+    fi
+    rm -rf "$tmp"
+    grep -qF "$want" <<<"$log" || { printf 'expected "%s", got:\n%s\n' "$want" "$log"; return 1; }
+}
+
+four_flavors_bounds() {
+    check "four_flavors refuses a zero rounding step" bounded_refuses pricing.ts 's/nearest(5,/nearest(0,/' \
+        "bounded/out-of-range: argument \`step\` to \`nearest\` is in [0, 0], outside [1, 1000000]"
+    check "four_flavors refuses a negative price" bounded_refuses main.ts 's/price(7)/price(-7)/' \
+        "bounded/out-of-range: argument \`dollars\` to \`price\` is in [-7, -7], outside [0, 10000000]"
+    check "four_flavors refuses tax before cents" bounded_refuses pricing.ts 's/with_tax(cents(dollars))/cents(with_tax(dollars))/' \
+        "bounded/out-of-range: argument \`dollars\` to \`cents\` is in [0, 1100000000], outside [0, 10000000]"
+    check "four_flavors refuses a tax result promise that is too narrow" bounded_refuses tax.py 's/result in 0..1100000000/result in 0..1000000000/' \
+        "bounded/out-of-range: the result of \`with_tax\` is in [0, 1100000000], outside [0, 1000000000]"
+    check "four_flavors refuses an unbounded price" bounded_refuses pricing.ts '/@bound dollars/d' \
+        "bounded/unknown: argument \`dollars\` to \`cents\` has no bound"
+    check "four_flavors refuses a wider cents input than its promise covers" bounded_refuses units.osp 's/dollars in 0..10000000/dollars in 0..20000000/' \
+        "bounded/out-of-range: the result of \`cents\`"
+}
+
 projects() {
     for m in gc arc ownership; do
         golden_program "four_flavors" "$examples/projects/four_flavors" "$examples/projects/four_flavors/expectedoutput" "$m" four_flavors
     done
+    if [ "$mode" != run ]; then four_flavors_bounds; fi
     for m in gc arc; do
         if [ "$mode" != run ]; then check "four_flavors suite builds [$m]" prebuild_suite "$examples/projects/four_flavors/test" "$m"; fi
-        if [ "$mode" != build ]; then check "four_flavors suite [$m]" run_suite "$examples/projects/four_flavors/test" "$m" four_flavors 3; fi
+        if [ "$mode" != build ]; then check "four_flavors suite [$m]" run_suite "$examples/projects/four_flavors/test" "$m" four_flavors 4; fi
     done
 }
 
@@ -285,7 +378,7 @@ statefulhttp() {
             check "statefulhttp client suite builds [$m]" prebuild_suite "$examples/statefulhttp/client/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "statefulhttp client suite [$m]" run_suite "$examples/statefulhttp/client/test" "$m" statefulhttp_client 3
+            check "statefulhttp client suite [$m]" run_suite "$examples/statefulhttp/client/test" "$m" statefulhttp_client 5
         fi
     done
     if [ "$mode" != build ]; then
@@ -301,6 +394,10 @@ run_talon_golden() {
     return "$rc"
 }
 
+talon_journey() {
+    TALON_BIN_GC="$(bin_of talon_backend gc)" TALON_BIN_ARC="$(bin_of talon_backend arc)" node "$here/scripts/test-talon.mjs"
+}
+
 talon() {
     for m in gc arc; do
         if [ "$mode" != run ]; then
@@ -308,11 +405,12 @@ talon() {
             check "talon backend suite builds [$m]" prebuild_suite "$examples/talon/backend/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "talon backend suite [$m]" run_suite "$examples/talon/backend/test" "$m" talon 18
+            check "talon backend suite [$m]" run_suite "$examples/talon/backend/test" "$m" talon 19
             check "talon backend golden [$m]" run_talon_golden "$(bin_of talon_backend "$m")"
         fi
     done
     if [ "$mode" != build ]; then
+        check "talon HTTP E2E [gc, arc]" talon_journey
         check "talon backend doctests" run_doctests "$examples/talon/backend/test" 7 "$here/src/osprey/packages/prop"
     fi
 }
@@ -362,7 +460,7 @@ tui() {
             check "tui suite builds [$m]" prebuild_suite "$examples/tui/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "tui suite [$m]" run_suite "$examples/tui/test" "$m" tui 4
+            check "tui suite [$m]" run_suite "$examples/tui/test" "$m" tui 10
         fi
     done
 }

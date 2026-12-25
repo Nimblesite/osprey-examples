@@ -41,6 +41,17 @@ function repoOf() {
   return plainText(repo) ? Success(repo) : Error(`CMS_REPO may only use A-Z a-z 0-9 . _ - /: ${repo}`);
 }
 
+/** The port as a number, or the setting named with what it held. */
+function portOf(text) {
+  const port = parseInt(text);
+  switch (port.kind) {
+    case "Success":
+      return port;
+    case "Error":
+      return Error(`CMS_PORT must be a whole number: ${text}`);
+  }
+}
+
 function identity(author, email) {
   return quotable(author) && quotable(email) ? Success(email) : Error("CMS_AUTHOR_NAME and CMS_AUTHOR_EMAIL may not hold quotes or line breaks");
 }
@@ -54,6 +65,6 @@ export function loadConfig(): Result<Config, string> {
   const author = setting("CMS_AUTHOR_NAME", DEFAULT_AUTHOR);
   return andThen(repoOf(), (repo) =>
     andThen(rootsOf(setting("CMS_ROOTS", DEFAULT_ROOTS)), (roots) =>
-      andThen(parseInt(setting("CMS_PORT", DEFAULT_PORT)), (port) =>
+      andThen(portOf(setting("CMS_PORT", DEFAULT_PORT)), (port) =>
         andThen(identity(author, setting("CMS_AUTHOR_EMAIL", DEFAULT_EMAIL)), (email) => Success(assembled(repo, roots, port, author, email))))));
 }

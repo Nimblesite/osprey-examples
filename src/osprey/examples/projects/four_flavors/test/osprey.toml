@@ -11,3 +11,6 @@ allow_wildcard_imports = false
 
 [lints]
 redundant-annotation = "deny"
+
+[dependencies]
+"@osprey/bounded" = { path = "../../../../packages/bounded" }

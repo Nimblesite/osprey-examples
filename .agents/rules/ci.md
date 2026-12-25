@@ -15,5 +15,5 @@ paths:
 - ⏱️ Budget: each test job ≤ 15 min, whole run 5–20 min; over 20 → investigate. Slow suite → split it (matrix, shards), ❌ raise timeouts
 - 🔐 Pin every GitHub Action to a commit SHA with its version in a comment. Pull requests run with `contents: read`
 - 📌 Pin every downloaded tool with its hardcoded SHA-256 (`scripts/osprey-version`, `scripts/osprey-pkg-version`, `scripts/install-deslop.sh`)
-- 🧪 Every gate has passing and failing cases in `scripts/test-gates.mjs`
+- 🧪 Every gate has passing and failing cases in `scripts/test-gates.mjs`; the proof guard's are in `scripts/proof-guard.test.sh` ([PROOF-GUARD])
 - 💰 Cache compiler, registry packages, Deslop archive and Cargo crates in Phase 1; restore read-only in Phase 2; skip unused runner setups and empty LFS fetches

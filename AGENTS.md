@@ -8,7 +8,7 @@
 - 🐤 **Osprey runs the same checks as a canary** against its own compiler before a change merges ([EXAMPLES-CANARY]). Keep `make setup`, `scripts/test.sh COMPILER [example...]` and its last line, `<n> checks, 0 failed`, stable
 
 ## 🏗️ Workspace
-- 📍 Released Osprey only: the compiler at `scripts/osprey-version`, `@osprey/express` and `@osprey/json` from the registry (`scripts/packages/osprey.lock`), laid into gitignored folders. ❌ read or copy an osprey checkout; the AST map reads osprey's `ast.td` at the released tag
+- 📍 Released Osprey only: the compiler at `scripts/osprey-version`, `@osprey/bounded`, `@osprey/express`, `@osprey/json` and `@osprey/prop` from the registry (`scripts/packages/osprey.lock`), laid into gitignored folders. ❌ read or copy an osprey checkout; the AST map reads osprey's `ast.td` at the released tag
 - 🧭 Paths match osprey's (`src/osprey/examples/<name>`), so Osprey Native lays its Talon app and CMS editor beside them and osprey lays these back for the tests that read them
 - 🎯 Standard public targets are `make setup`, `make build`, `make test`, `make lint`, `make ci` and `make clean`. Use `ONLY="handlers talon"` to narrow a build or test. Maintainer targets start with `_`.
 - 🐛 A compiler or runtime bug → an issue on [osprey](https://github.com/Nimblesite/osprey/issues) with a repro. ❌ work around it silently
@@ -24,6 +24,13 @@
 - ✅ Many inputs, many assertions, end to end. Test before fix. ❌ weaken, skip or delete a check
 - 🚦 Three CI phases, never mixed ([CI-PHASES], enforced by `scripts/ci-phases.py`): (1) `lint` + `security` + `build` (cached artifacts, no tests) → (2) parallel `test` shards on the cached Phase 1 build with coverage, ≤ 15 min each → (3) `coverage` threshold gate (`coverage-thresholds.json`) → one required `CI` check, ≤ 20 min total. ❌ weaken a gate or timeout
 - 📊 Coverage thresholds in `coverage-thresholds.json` only ratchet up ([EXAMPLES-COVERAGE])
+
+## 🧯 No fake proofs, no overfitting ([PROOF-GUARD])
+- 📐 A proof covers shipped code or it is deleted. What is shown about a hand-written copy or model counts for nothing until a test replays the model's cases on the shipped function. ❌ relabel a fake ("a model", "a sketch"): delete it and every claim that rests on it
+- 🧪 ❌ a test that cannot fail: `assert(true)`, a swallowed error, an expected value computed by the code under test
+- 🥇 ❌ a golden recorded from our own output and presented as upstream truth: say where each expected value comes from
+- 🎯 ❌ behaviour keyed on a name, a literal or a test input to make a check pass: fix the rule, not the case
+- 🚦 `scripts/proof-guard.sh` fails CI on an untied proof file, a claim that names no proof file and a hollow assertion. ❌ a line in `scripts/proof-guard/allow.txt` to keep a real claim. Extend the guard → plant the fake in `scripts/proof-guard.test.sh` first
 
 ## ✍️ Code
 - 🐛 Duplication and dead code are bugs ([deslop](https://deslop.live/docs/for-ai/)): check `find-similar` before authoring, `rescan` + `top-offenders` after editing, and ratchet `.deslop.toml` down ([REPO-DUPLICATION])

@@ -6,20 +6,22 @@ namespace todo;
 
 fn adminAt(seeds, method, route, body) = TodoHarness::routeOver(seeds, TodoHarness::admin(), method, route, body)
 fn adminRoute(method, route, body) = adminAt(TodoHarness::empty(), method, route, body)
+/// A 201 whose Location header is exactly `where`.
+fn createdAt(reply, where) = reply.status == 201 && contains(reply.headers, "Location: ${where}\r\n")
 fn statusIs(label, reply, code) = checkAll(label, [reply.status == code])
 
 module EdgeCases {
-    // The list collection's route, and list 2's own.
+    // The list collection's route, list 2's own and item 1's.
     let listsRoute = "/api/TodoLists"
     let listTwoRoute = "/api/TodoLists/2"
+    let itemOneRoute = "/api/TodoItems/1"
 
     /// POST /api/TodoLists: 201, a Location header, the bare new id.
     export fn createListRouteCase() = {
         let made = adminRoute("POST", listsRoute,
             "{\"title\":\"Shopping\"}")
         checkAll("201 with location and bare id body", [
-            made.status == 201,
-            contains(made.headers, "Location: /api/TodoLists/1\r\n"),
+            createdAt(made, "/api/TodoLists/1"),
             made.partialBody == "1",
             contains(made.headers, "application/json")
         ])
@@ -85,16 +87,15 @@ module EdgeCases {
         let made = adminRoute("POST", "/api/TodoItems",
             "{\"listId\":1,\"title\":\"Milk\"}")
         checkAll("201 with item location", [
-            made.status == 201,
-            contains(made.headers, "Location: /api/TodoItems/1\r\n")
+            createdAt(made, itemOneRoute)
         ])
         let seeds = TodoHarness::milkStore(false)
         let path = "/api/TodoItems/UpdateDetail/1"
         let body = "{\"id\":1,\"listId\":1,\"priority\":2,\"note\":\"soon\"}"
         let detail = adminAt(seeds, "PATCH", path, body)
         let stray = adminRoute("PATCH", path, body)
-        let done = adminAt(seeds, "PUT", "/api/TodoItems/1", "{\"id\":1,\"title\":\"Milk\",\"done\":true}")
-        let gone = adminAt(seeds, "DELETE", "/api/TodoItems/1", "")
+        let done = adminAt(seeds, "PUT", itemOneRoute, "{\"id\":1,\"title\":\"Milk\",\"done\":true}")
+        let gone = adminAt(seeds, "DELETE", itemOneRoute, "")
         checkAll("patch update detail 204, put 204, delete 204, missing 404", [
             detail.status == 204,
             stray.status == 404,
@@ -118,5 +119,44 @@ module EdgeCases {
             statusRow("unsupported verb 405", "PATCH", listsRoute, "", 405),
             statusRow("non-numeric id 400", "DELETE", "/api/TodoLists/notanumber", "", 400)
         ], fn(row) => statusIs(row.label, adminRoute(row.method, row.path, row.body), row.code))
+    }
+
+    /// A commit lost to a rival three times over answers 409 and stores
+    /// nothing of the request; lost twice, the third attempt answers 201
+    /// ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+    export fn conflictRouteCase() = {
+        let post = fn(rivals) => TodoHarness::contestedRoute(rivals, TodoHarness::empty(), "POST", listsRoute, "{\"title\":\"Mine\"}")
+        let lost = post(["X", "Y", "Z"])
+        checkAll("409 names the third attempt and the versions it lost between", [
+            lost.status == 409,
+            lost.partialBody == "conflict: attempt 3: store changed under transaction at 3, now 4\n",
+            contains(lost.headers, "text/plain"),
+            contains(lost.headers, "Location:") == false
+        ])
+        let once = post(["X"])
+        let twice = post(["X", "Y"])
+        checkAll("a retried write lands once, after the rivals' rows", [
+            createdAt(once, "/api/TodoLists/2"), once.partialBody == "2",
+            createdAt(twice, "/api/TodoLists/3"), twice.partialBody == "3"
+        ])
+    }
+
+    /// GET /api/TodoItems reads listId, pageNumber and pageSize from the
+    /// query string in any order; what it leaves out is list 0, page 1, 10 rows.
+    export fn queryRouteCase() = {
+        let seeds = TodoHarness::withItems(TodoHarness::pairLists(), listConcat(
+            TodoHarness::itemsFrom(1, 1, TodoHarness::numbered("A", 12), []),
+            TodoHarness::itemsFrom(13, 2, TodoHarness::numbered("B", 3), [])))
+        let body = fn(query) => adminAt(seeds, "GET", "/api/TodoItems" + query, "").partialBody
+        let row = fn(id, title) => "{\"id\":${toString(id)},\"title\":\"${title}\",\"done\":false,\"priority\":\"None\",\"note\":\"\"}"
+        let page = fn(rows, total, previous, next) =>
+            "{\"items\":[${join(rows, ",")}],\"totalCount\":${toString(total)},\"hasPreviousPage\":${toString(previous)},\"hasNextPage\":${toString(next)}}"
+        expect(body(""), page([], 0, false, false))
+        expect(body("?listId=1"), page(mapList([1, 10, 11, 12, 2, 3, 4, 5, 6, 7], fn(id) => row(id, "A${toString(id)}")), 12, false, true))
+        expect(body("?listId=2&pageNumber=2&pageSize=2"), page([row(15, "B3")], 3, true, false))
+        expect(body("?pageSize=2&listId=1&pageNumber=3"), page([row(2, "A2"), row(3, "A3")], 12, true, true))
+        let broken = adminRoute("POST", listsRoute, "{\"title\":\"\"}")
+        expect(broken.partialBody,
+            "{\"title\":\"One or more validation errors occurred.\",\"status\":400,\"errors\":[\"'Title' must not be empty.\"]}")
     }
 }

@@ -12,22 +12,27 @@ The AST map ([AST-COMPARE-MAP], its [README](../../src/osprey/examples/ast_map/R
 
 ## Graphics without a GPU — [EXAMPLES-GRAPHICS-HEADLESS]
 
-`src/osprey/examples/graphics/headless/bridge.c` defines the six `osp_gfx_*` imports with no window. `scripts/test.sh` links the unchanged scenes against it, runs 660 frames of a stepped clock under GC and ARC, and compares every sampled shader slot with the scene's `headless.expectedoutput`. It proves the Osprey side of a scene, not the Metal or Direct3D bridge or the shaders.
+`src/osprey/examples/graphics/headless/bridge.c` defines the six `osp_gfx_*` imports with no window. `scripts/test.sh` links the unchanged scenes against it, runs 660 frames of a stepped clock under GC and ARC, and compares every sampled shader slot, plus a count and digest of every value pushed on every frame, with the scene's `headless.expectedoutput`. It checks the Osprey side of a scene, not the Metal or Direct3D bridge or the shaders.
 
-## Formal verification — [EXAMPLES-PROOFS]
+## Live server journeys — [EXAMPLES-SUITE]
 
-`proofs/` holds kernel-checked Lean 4.25.0 proofs for the pure domain and security boundaries of the examples (`TalonLedger.lean`, `CmsPaths.lean`, `FourFlavorsPricing.lean`, `CleanArchDomain.lean`, `TuiAndGraphics.lean`), paired with one planted-bug mutant per proof in `proofs/mutants/` and a differential conformance oracle in `proofs/oracle/`. `scripts/verify-proofs.sh` (using `scripts/lean-tool.sh` pinned by SHA-256) verifies:
+`scripts/test-statefulhttp.mjs`, `scripts/test-talon.mjs` and `scripts/test-cleanarch.mjs` start each compiled server under GC and ARC and drive it over loopback HTTP, sharing `scripts/http-journey.mjs`. The Talon journey runs after the server's own tour and pins the status, JSON body and headers of every route: the refusals in the order the API checks them, account ids 0 and one past the last, a withdrawal and a transfer of exactly the balance and of one cent more, an escaped owner name, the preflight, the journal newest first, its 50-row cap, and the request count printed on exit. The task-board journey also pins everything the server prints and writes to its log file, the snapshot when the gauge passes its 28-block cap, a write that fails, and a second server refused the taken port. The Clean Architecture journey runs one 37-request session over every route of the to-do API and pins each status, content type, `Location` header and body, then the server's whole log: one request line per command that reached the pipeline, none for a request the edge refused, and one event line for the single completion.
 
-1. Every proof module declares at least one theorem, passes Lean 4 with zero `sorry`, zero `admit`, zero `native_decide`, zero warnings, and audits every declared theorem with `#print axioms` permitting only standard kernel axioms (`propext`, `Classical.choice`, `Quot.sound`).
-2. Every planted-bug mutant is rejected by Lean 4 (non-zero exit).
-3. The real compiled Osprey production modules (`proofs/oracle/`) match Lean's `#eval` output of the proved definitions byte for byte under GC and ARC.
-4. Proof, mutant, and oracle row counts meet `formal_verification` floors in `coverage-thresholds.json`.
+Talon's ten `Verdict` cases are registered through `Verdicts::reported`, which also fails the case through `check`: Osprey reports a `Fail` from a module's case as `ok` ([osprey#883](https://github.com/Nimblesite/osprey/issues/883)).
+
+## Compiler-checked ranges — [EXAMPLES-BOUNDED]
+
+`projects/four_flavors` puts all four modules under the `@osprey/bounded` discipline (`types=bounded`), locked in `scripts/packages/osprey.lock` and laid by `scripts/osprey-packages.sh`. `Units::cents`, `Tax::with_tax`, `Rounding::nearest` and `Pricing::price` each bound their parameters (natural numbers, a positive step), and `cents` and `with_tax` promise result ranges that the next call in `price` accepts. The project and its test suite depend on the package by path, so every caller is checked.
+
+`scripts/test.sh` plants six bugs in a copy of the project and requires `--check` to fail with the exact diagnostic for each: a zero step, a negative price, tax before cents, a result promise that is too narrow, a price with no range (`bounded/unknown`), and an input range wider than the result promise covers. A planted edit that changes nothing fails the check.
+
+The discipline's interval arithmetic gives no range to `a % b` unless `a` is known to be non-negative ([osprey#880](https://github.com/Nimblesite/osprey/issues/880)), and cannot relate `value % step` to `value`, so results that depend on those carry no range.
 
 ## Three-phase CI — [CI-PHASES]
 
 `.github/workflows/ci.yml` keeps three non-overlapping phases, enforced by `scripts/ci-phases.py`:
 
-1. **Build, analyze and cache:** `lint`, `security`, `proofs` and `build` (Linux and macOS) run in parallel with no tests and timeouts ≤ 15 minutes. `build` caches tools per OS, compiles every native binary, pre-builds all 6 test suites with coverage instrumentation, and uploads them as run artifacts. `proofs` caches Lean 4.25.0 and runs `scripts/verify-proofs.sh`.
+1. **Build, analyze and cache:** `lint`, `security` and `build` (Linux and macOS) run in parallel with no tests and timeouts ≤ 15 minutes. `build` caches tools per OS, compiles every native binary, pre-builds all 6 test suites with coverage instrumentation, and uploads them as run artifacts.
 2. **Parallel tests with coverage:** `test` fans out across three Linux shards (`suites`, `programs`, `apps`) and one macOS job that runs every example, because waiting for macOS runners takes longer than the tests; it restores Phase 1's tool cache read-only (`actions/cache/restore`), executes directly on Phase 1's cached build artifacts without recompiling, and uploads Linux `coverage-*` JSON reports from every shard. Each job stays within a 15-minute timeout so the full pipeline finishes within 5–20 minutes.
 3. **Coverage gate:** `coverage` reads only the uploaded coverage JSON reports and enforces `coverage-thresholds.json` with `--baseline` against `origin/main` via `scripts/coverage.mjs` (`[COVERAGE-RATCHET]`).
 
@@ -35,7 +40,17 @@ Then `CI` requires every job and summarizes run duration against the 20-minute b
 
 ## Coverage gate — [EXAMPLES-COVERAGE] [COVERAGE-RATCHET]
 
-`coverage-thresholds.json` is the single source of truth for minimum line coverage of every tested example project (`cleanarch_todo`, `cms`, `projects/four_flavors`, `statefulhttp/client`, `talon/backend`, `tui`) and for `formal_verification` floors (`proofs`, `mutants_rejected`, `oracle_rows`). Thresholds only ratchet up: `scripts/coverage.mjs --baseline` fails any PR that lowers a line-coverage threshold, drops a project, or lowers a formal verification floor relative to `origin/main`, and fails on any project below its threshold or missing report.
+`coverage-thresholds.json` is the single source of truth for minimum line coverage of every tested example project (`cleanarch_todo`, `cms`, `projects/four_flavors`, `statefulhttp/client`, `talon/backend`, `tui`). Thresholds only ratchet up: `scripts/coverage.mjs --baseline` fails any PR that lowers a line-coverage threshold or drops a project relative to `origin/main`, and fails on any project below its threshold or missing report.
+
+## No fake proofs — [PROOF-GUARD]
+
+`scripts/proof-guard.sh` runs in `lint` and fails the build on:
+
+- a proof file (Lean, SMT, TLA+, Dafny, Muro, Why3, Coq, or a Rust file with a Kani harness) with no line in `scripts/proof-guard/manifest.txt`, or whose line does not hold: the proof must import the shipped source, be checked on IR the build emits, or emit a table that a test replays on the shipped function; it states at least one result, uses no `sorry`, `admit`, `native_decide` or `axiom`, and a workflow runs it;
+- a line in a document that claims a proof and does not name the tied proof file;
+- an assertion that passes whatever the code does, such as `assert(true)`.
+
+`scripts/proof-guard/allow.txt` explains the sentences that claim nothing; a line that matches nothing fails. `scripts/proof-guard.test.sh` plants each fake in a small repository and requires the guard to fail with its name. The script is the same file in every Nimblesite repository. This repository has no proof files.
 
 ## Released tools only — [REPO-SPLIT]
 

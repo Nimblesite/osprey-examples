@@ -7,6 +7,9 @@ import prop::{Gen, GenCollections}
 import prop_assert::PropAssert
 
 module CmsPathTests {
+    /// A page two levels down, as the editor names it.
+    fn pagePath() = "content/a.md"
+
     fn roots() = ["content", "media"]
 
     fn isSafe(path) = match Paths::safePath(roots(), path) {
@@ -64,8 +67,45 @@ module CmsPathTests {
             !startsWith(s, "content/") || safeInvariants(s))
     }
 
+    fn verdictOf(path) = match Paths::safePath(roots(), path) {
+        Success { value } => "ok ${value}"
+        Error { message } => message
+    }
+
+    fn sized(bytes) = "content/" + fold(range(0, satSub(bytes, 11)), "", fn(built, _i) => built + "x") + ".md"
+
+    /// The exact answer at each edge: the length limit, the first byte, the
+    /// shortest path under a root, and each refusal's own message.
+    export fn safePathEdgesCase() = {
+        let unsafe = "path may only use A-Z a-z 0-9 . _ - /"
+        let misplaced = "path must be a visible file under one of: content, media"
+        expect(byteLength(sized(200)), 200)
+        forEachList([
+            { path: pagePath(), answer: "ok content/a.md" },
+            { path: "media/a/b/c.png", answer: "ok media/a/b/c.png" },
+            { path: sized(200), answer: "ok ${sized(200)}" },
+            { path: sized(201), answer: "path is longer than 200 bytes" },
+            { path: ";content/a.md", answer: unsafe },
+            { path: " content/a.md", answer: unsafe },
+            { path: "$", answer: unsafe },
+            { path: "content/a.md;", answer: unsafe },
+            { path: "content", answer: misplaced },
+            { path: "contents/a.md", answer: misplaced },
+            { path: "content/.a.md", answer: misplaced },
+            { path: "content/a/", answer: misplaced },
+            { path: "", answer: misplaced }
+        ], fn(row) => expect(verdictOf(row.path), row.answer))
+        forEachList([
+            { text: "", plain: true }, { text: "A-z_0.9/", plain: true }, { text: "a", plain: true },
+            { text: ";", plain: false }, { text: ";a", plain: false }, { text: "a;", plain: false },
+            { text: "a b", plain: false }, { text: "'", plain: false }, { text: "a\nb", plain: false }
+        ], fn(row) => expect(Paths::plainText(row.text), row.plain))
+        expect(Paths::folderOf(pagePath()), "content")
+        expect(Paths::folderOf("content/blog/2026/index.md"), "content/blog/2026")
+    }
+
     export fn kindClassificationCase() = forEachList([
-        { path: "content/a.md", kind: "markdown", media: false },
+        { path: pagePath(), kind: "markdown", media: false },
         { path: "content/A.MARKDOWN", kind: "markdown", media: false },
         { path: "media/p.PNG", kind: "image", media: true },
         { path: "media/p.avif", kind: "image", media: true },
@@ -81,3 +121,4 @@ module CmsPathTests {
 
 test("CMS safePath invariants hold over arbitrary strings, attack vectors, valid paths and planted bug", CmsPathTests::safePathSecurityPropertiesCase)
 test("CMS kindFor and isMedia classify every supported extension consistently", CmsPathTests::kindClassificationCase)
+test("CMS safePath exact answers at the length limit, the first byte and each refusal", CmsPathTests::safePathEdgesCase)

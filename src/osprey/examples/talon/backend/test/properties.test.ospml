@@ -40,29 +40,41 @@ module PropertyCases
         shown = expectPassed ("Money::show always formats sign and two cent digits", Prop::check (cfg (), Gen::intBoundary, \c => "${c}", validShow))
         both (roundtrip, shown)
 
-    (** Typed JSON encoder always produces valid parseable JSON. *)
+    (** Typed JSON encoder always produces valid JSON: text without NUL parses
+        back to itself; a NUL leaves as `\u0000`, never as a raw byte (the
+        runtime's own parser refuses that escape, so it is checked as text). *)
+    parsedAnd text holds = match jsonParse text
+        Error _ => false
+        Success doc =>
+            ok = holds doc
+            _freed = jsonFree doc ?: 0
+            ok
+
+    parsesBackTo text encoded = parsedAnd encoded (\doc => (jsonGet doc "v" ?: "") == text)
+
     jsonRoundtrips text =
         encoded = Json::obj (Json::strField "v" text)
-        match jsonParse encoded
-            Error _ => false
-            Success doc =>
-                got = jsonGet doc "v" ?: ""
-                _freed = jsonFree doc ?: 0
-                match contains text "\0"
-                    true => true
-                    false => got == text
+        match contains text "\0"
+            true => contains encoded "\\u0000" && contains encoded "\0" == false
+            false => parsesBackTo text encoded
+
+    (** An account's document carries its cents and its formatted balance. An
+        owner with a NUL is checked as text, because the runtime's parser
+        refuses `\u0000` (osprey#884). *)
+    accountEncodes t =
+        doc = Accounts::json (Account(id = t.first, owner = t.second, balance = t.third))
+        shown = Money::show (Money::fromCents t.third)
+        match contains t.second "\0"
+            true => contains doc "\\u0000" && contains doc "\0" == false && contains doc "\"cents\":${t.third}," && contains doc "\"balance\":\"${shown}\"}"
+            false => accountParses (doc, t.third, shown)
+
+    accountParses (doc, cents, shown) = parsedAnd doc (\parsed =>
+        (jsonGet parsed "cents" ?: "") == "${cents}" && (jsonGet parsed "balance" ?: "") == shown)
 
     export jsonPropertiesCase () =
         quoted = expectPassed ("Json::strField round-trips through jsonParse", Prop::check (cfg (), GenCollections::stringBoundary, \s => s, jsonRoundtrips))
         accGen = GenCollections::triple (Gen::intIn (1, 999), GenCollections::stringBoundary, Gen::intIn (0, 10000000))
-        accValid = expectPassed ("Accounts::json produces parseable JSON matching fields", Prop::check (cfg (), accGen, \t => "${t.first}", \t =>
-            doc = Accounts::json (Account(id = t.first, owner = t.second, balance = t.third))
-            match jsonParse doc
-                Error _ => false
-                Success parsed =>
-                    ok = (jsonGet parsed "cents" ?: "") == "${t.third}" && (jsonGet parsed "balance" ?: "") == Money::show (Money::fromCents t.third)
-                    _freed = jsonFree parsed ?: 0
-                    ok))
+        accValid = expectPassed ("Accounts::json produces parseable JSON matching fields", Prop::check (cfg (), accGen, \t => "${t.first}", accountEncodes))
         both (quoted, accValid)
 
     (** Stateful bank ledger model checking: conservation of money. *)
