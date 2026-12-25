@@ -56,21 +56,26 @@ apt_packages() {
 # osprey-pkg connects straight to the registry, but a cloud machine reaches the internet only through HTTPS_PROXY
 # (Nimblesite/osprey#852). While "$@" runs, the registry's name points here and socat passes its connections on
 # through the proxy. Fetched packages stay in the store, so nothing needs this afterwards.
-with_registry() (
-  local proxy=${HTTPS_PROXY:-${https_proxy:-}} registry=packages-api.ospreylang.dev auth='' hosts status=0
-  if [ -z "$proxy" ] || curl --noproxy '*' -s -o /dev/null -m 5 "https://$registry/v1/packages"; then "$@"; exit; fi
+with_registry() {
+  local proxy=${HTTPS_PROXY:-${https_proxy:-}} registry=packages-api.ospreylang.dev auth='' hosts status=0 child=''
+  if [ -z "$proxy" ] || curl --noproxy '*' -s -o /dev/null -m 5 "https://$registry/v1/packages"; then "$@"; return; fi
   apt_packages socat procps
   proxy=${proxy#*://} proxy=${proxy%%/*}
   case "$proxy" in *@*) auth=,proxyauth=${proxy%@*} proxy=${proxy##*@} ;; esac
   hosts=$(cat /etc/hosts)
-  # A subshell, so its EXIT trap puts /etc/hosts back even when the setup is stopped partway.
-  trap 'as_root pkill -f "^socat TCP-LISTEN:443,bind=127.0.0.1" || true; printf "%s\n" "$hosts" | as_root tee /etc/hosts >/dev/null' EXIT
+  # Trap INT/TERM while waiting on the child so /etc/hosts is restored even when stopped partway.
+  restore_hosts() { [ -z "$child" ] || { kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; }; as_root pkill -f "^socat TCP-LISTEN:443,bind=127.0.0.1" || true; printf '%s\n' "$hosts" | as_root tee /etc/hosts >/dev/null; }
+  trap restore_hosts EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   printf '%s\n127.0.0.1 %s\n' "$hosts" "$registry" | as_root tee /etc/hosts >/dev/null
   as_root socat TCP-LISTEN:443,bind=127.0.0.1,reuseaddr,fork "PROXY:${proxy%:*}:$registry:443,proxyport=${proxy##*:}$auth" &
   sleep 1
-  "$@" || status=$?
-  exit "$status"
-)
+  "$@" & child=$!
+  wait "$child" || status=$?
+  child=''; restore_hosts; trap - EXIT INT TERM
+  return "$status"
+}
 
 # CI's Node major. The cloud machine keeps it beside its default one.
 node_24() {
@@ -129,6 +134,9 @@ rust
 
 # The rest is independent: run it side by side, and fail when any part fails.
 pids=()
+stop_jobs() { [ "${#pids[@]}" -eq 0 ] || { kill "${pids[@]}" 2>/dev/null || true; wait "${pids[@]}" 2>/dev/null || true; }; }
+trap 'stop_jobs; exit 130' INT
+trap 'stop_jobs; exit 143' TERM
 uv_tool & pids+=($!)
 scripts/lean-tool.sh >/dev/null & pids+=($!)
 with_registry make setup & pids+=($!)
