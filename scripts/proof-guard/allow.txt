@@ -1,4 +1,4 @@
-# [PROOF-GUARD] path glob | phrase on the line, or * | reason
+# [PROOF-GUARD] path | phrase on the line, or N lines | reason
 AGENTS.md | until proven otherwise | an idiom, not a claim
 .agents/skills/release-review/SKILL.md | guilty until proven safe | an idiom, not a claim
 README.md | Nothing here is formally proved | says the opposite of a claim
