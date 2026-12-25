@@ -268,14 +268,22 @@ module TodoHarness {
     /// rival wins one attempt's commit, so the transaction handler re-runs
     /// the request. Answers `{ settled, events, readings, lists, items }`.
     export fn contested(rivals, seeds, ask) =
+        raced(rivals, seeds, fn() => survey(fn() => sentByAdmin(fn() => TodoDispatch::dispatch(ask))))
+
+    /// One route through the edge while each of `rivals` commits first, as
+    /// the server would answer it.
+    export fn contestedRoute(rivals, seeds, method, path, body) =
+        raced(rivals, seeds, fn() =>
+            TodoHost::withEventReport(fn() => sentByAdmin(fn() => EdgeTodo::answer(method, path, body))).settled)
+
+    fn raced(rivals, seeds, work) =
         quiet(fn() => TodoHost::withClock(0, 1, fn() =>
             stored(seeds, fn() => {
                 forEachList(rivals, fn(title) => perform Rollback.rival(title))
-                survey(fn() => sentByAdmin(ask))
+                work()
             })))
 
-    fn sentByAdmin(ask) = TodoHost::withAuth(admin(), fn() =>
-        TodoReplay::asSent(fn() => TodoDispatch::dispatch(ask)))
+    fn sentByAdmin(work) = TodoHost::withAuth(admin(), fn() => TodoReplay::asSent(work))
 
     /// The stored rows after `ask` ran, read inside the store's region:
     /// answers `{ settled, events, readings, lists, items }`.

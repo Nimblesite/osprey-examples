@@ -32,7 +32,7 @@ osprey test src/osprey/examples/cleanarch_todo/test --memory=gc
 osprey test src/osprey/examples/cleanarch_todo/test --memory=arc
 ```
 
-Expected from each: `# tests=107 passed=107 failed=0 skipped=0` (104 end-to-end use-case tests plus 3 `@osprey/prop` property suites with planted-bug checks).
+Expected from each: `# tests=108 passed=108 failed=0 skipped=0` (105 end-to-end use-case tests plus 3 `@osprey/prop` property suites with planted-bug checks).
 
 Run the 22 executable doc examples and Lean 4 domain proofs ([CleanArchDomain.lean](../../../../proofs/CleanArchDomain.lean)):
 

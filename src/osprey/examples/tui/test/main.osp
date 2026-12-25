@@ -51,6 +51,30 @@ module TuiTests {
         ])
     }
 
+    /// A key that means nothing leaves the cursor where it is, and a field
+    /// GitHub left out is shown as `?` instead of failing the screen.
+    export fn strayKeysAndMissingFieldsCase() = {
+        let sparse = "[{\"name\":\"bare\"},{\"name\":\"deslop\",\"stargazers_count\":99,\"language\":\"Rust\"}]"
+        let out = runSession(["Down", "x", "?", "Enter", "x", "q"], fn(p) => match p {
+            "/users/MelbourneDeveloper/repos?per_page=30&sort=updated" => Success { value: sparse }
+            _ => mockFetch(p)
+        }, mockRaw)
+        expect(out.rawStates, [1, 0])
+        PropAssert::hasAll(out.text, [
+            TerminalUi::bold("bare                ") + TerminalUi::yellow("* ?      ") + TerminalUi::dim("?"),
+            "Could not open /", "Goodbye!"
+        ])
+        expect(contains(out.text, "unexpected path"), false)
+        forEachList(["x", "?", "Enter", "", "K", "up"], fn(key) => {
+            expect(Browser::nextSel(3, 9, key), 3)
+            expect(Browser::nextSel(0, 1, key), 0)
+        })
+        expect(Browser::nextSel(0, 9, "Up"), 0)
+        expect(Browser::nextSel(8, 9, "Down"), 8)
+        expect(Browser::nextSel(3, 9, "k"), 2)
+        expect(Browser::nextSel(3, 9, "j"), 4)
+    }
+
     export fn errorPathsJourneyCase() = {
         let scenarios = [
             { out: runSession([], fn(_) => Error { message: "offline" }, mockRaw), raw: [], needle: "Request failed: offline" },
@@ -103,6 +127,7 @@ module TuiTests {
 }
 
 test("full interactive navigation journey across repos, dirs, files and errors", TuiTests::fullNavigationJourneyCase)
+test("stray keys keep the cursor and missing repository fields show as ?", TuiTests::strayKeysAndMissingFieldsCase)
 test("network, JSON, directory and readKey failure paths recover cleanly", TuiTests::errorPathsJourneyCase)
 test("loader frames, viewport scrolling and contents paths", TuiTests::loaderAndViewportCase)
 test("property laws: cursor bounds, 22-row viewport visibility, wave bounds and planted bug", TuiTests::cursorAndViewportPropertiesCase)

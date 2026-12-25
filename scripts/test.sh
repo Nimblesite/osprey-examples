@@ -160,7 +160,7 @@ cleanarch_todo() {
             check "cleanarch_todo suite builds [$m]" prebuild_suite "$examples/cleanarch_todo/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "cleanarch_todo suite [$m]" run_suite "$examples/cleanarch_todo/test" "$m" cleanarch_todo 107
+            check "cleanarch_todo suite [$m]" run_suite "$examples/cleanarch_todo/test" "$m" cleanarch_todo 108
         fi
     done
     if [ "$mode" != build ]; then
@@ -398,7 +398,7 @@ tui() {
             check "tui suite builds [$m]" prebuild_suite "$examples/tui/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "tui suite [$m]" run_suite "$examples/tui/test" "$m" tui 4
+            check "tui suite [$m]" run_suite "$examples/tui/test" "$m" tui 5
         fi
     done
 }

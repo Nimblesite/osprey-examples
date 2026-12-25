@@ -119,4 +119,28 @@ module EdgeCases {
             statusRow("non-numeric id 400", "DELETE", "/api/TodoLists/notanumber", "", 400)
         ], fn(row) => statusIs(row.label, adminRoute(row.method, row.path, row.body), row.code))
     }
+
+    /// A commit lost to a rival three times over answers 409 and stores
+    /// nothing of the request; lost twice, the third attempt answers 201
+    /// ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+    export fn conflictRouteCase() = {
+        let post = fn(rivals) => TodoHarness::contestedRoute(rivals, TodoHarness::empty(), "POST", listsRoute, "{\"title\":\"Mine\"}")
+        let lost = post(["X", "Y", "Z"])
+        checkAll("409 names the third attempt and the versions it lost between", [
+            lost.status == 409,
+            lost.partialBody == "conflict: attempt 3: store changed under transaction at 3, now 4\n",
+            contains(lost.headers, "text/plain"),
+            contains(lost.headers, "Location:") == false
+        ])
+        let once = post(["X"])
+        let twice = post(["X", "Y"])
+        checkAll("a retried write lands once, after the rivals' rows", [
+            once.status == 201,
+            once.partialBody == "2",
+            contains(once.headers, "Location: /api/TodoLists/2\r\n"),
+            twice.status == 201,
+            twice.partialBody == "3",
+            contains(twice.headers, "Location: /api/TodoLists/3\r\n")
+        ])
+    }
 }
