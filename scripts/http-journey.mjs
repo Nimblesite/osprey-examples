@@ -1,0 +1,39 @@
+// One loopback HTTP request and the wait for a spawned server to answer, shared by the live
+// server journeys (test-statefulhttp.mjs, test-talon.mjs) [EXAMPLES-SUITE].
+import http from "node:http";
+
+/** `method target` on 127.0.0.1:`port`: answers `{ status, body, headers }`. */
+export function call(port, method, target, body = "", contentType = "text/plain; charset=utf-8") {
+  const payload = Buffer.from(body);
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: "127.0.0.1", port, method, path: target, agent: false,
+      headers: { "Content-Type": contentType, "Content-Length": payload.length },
+    }, (res) => {
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString("utf8"), headers: res.headers }));
+    });
+    req.setTimeout(10_000, () => req.destroy(new Error(`${method} ${target} timed out`)));
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+
+/** The first reply `probe` accepts, retried until `server` answers or 10 seconds pass. */
+export async function listening(name, server, probe) {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    if (server.exitCode !== null || server.signalCode !== null) {
+      throw new Error(`${name} exited early (${server.exitCode ?? server.signalCode})`);
+    }
+    try {
+      const reply = await probe();
+      if (reply) return reply;
+    } catch {
+      // not listening yet
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`${name} did not answer within 10 seconds`);
+}

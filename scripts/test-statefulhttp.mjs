@@ -4,10 +4,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stop } from "../src/osprey/examples/cms/tests/fixture.mjs";
+import { call as journeyCall, listening } from "./http-journey.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -25,38 +25,12 @@ const EXCHANGE = [
   ["GET", "/stats", "", 200, "requests=6 tasks=2\n"],
 ];
 
-function call(method, target, body = "") {
-  const payload = Buffer.from(body);
-  return new Promise((resolve, reject) => {
-    const req = http.request({
-      host: "127.0.0.1", port: PORT, method, path: target, agent: false,
-      headers: { "Content-Type": "text/plain; charset=utf-8", "Content-Length": payload.length },
-    }, (res) => {
-      const chunks = [];
-      res.on("data", (chunk) => chunks.push(chunk));
-      res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString("utf8") }));
-    });
-    req.setTimeout(10_000, () => req.destroy(new Error(`${method} ${target} timed out`)));
-    req.on("error", reject);
-    req.end(payload);
-  });
-}
+const call = (method, target, body = "") => journeyCall(PORT, method, target, body).then(({ status, body: text }) => ({ status, body: text }));
 
-async function waitListening(server) {
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    if (server.exitCode !== null || server.signalCode !== null) {
-      throw new Error(`statefulhttp server exited early (${server.exitCode ?? server.signalCode})`);
-    }
-    try {
-      const res = await call("GET", "/");
-      if (res.status === 200) return res;
-    } catch {
-      await new Promise((r) => setTimeout(r, 50));
-    }
-  }
-  throw new Error(`statefulhttp server did not listen on 127.0.0.1:${PORT}`);
-}
+const waitListening = (server) => listening("statefulhttp server", server, async () => {
+  const res = await call("GET", "/");
+  return res.status === 200 ? res : null;
+});
 
 function binaryFor(memory) {
   const prebuilt = process.env[`STATEFULHTTP_BIN_${memory.toUpperCase()}`];

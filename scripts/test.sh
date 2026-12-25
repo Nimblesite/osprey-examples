@@ -337,6 +337,10 @@ run_talon_golden() {
     return "$rc"
 }
 
+talon_journey() {
+    TALON_BIN_GC="$(bin_of talon_backend gc)" TALON_BIN_ARC="$(bin_of talon_backend arc)" node "$here/scripts/test-talon.mjs"
+}
+
 talon() {
     for m in gc arc; do
         if [ "$mode" != run ]; then
@@ -349,6 +353,7 @@ talon() {
         fi
     done
     if [ "$mode" != build ]; then
+        check "talon HTTP E2E [gc, arc]" talon_journey
         check "talon backend doctests" run_doctests "$examples/talon/backend/test" 7 "$here/src/osprey/packages/prop"
     fi
 }

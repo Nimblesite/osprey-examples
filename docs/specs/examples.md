@@ -14,6 +14,12 @@ The AST map ([AST-COMPARE-MAP], its [README](../../src/osprey/examples/ast_map/R
 
 `src/osprey/examples/graphics/headless/bridge.c` defines the six `osp_gfx_*` imports with no window. `scripts/test.sh` links the unchanged scenes against it, runs 660 frames of a stepped clock under GC and ARC, and compares every sampled shader slot with the scene's `headless.expectedoutput`. It proves the Osprey side of a scene, not the Metal or Direct3D bridge or the shaders.
 
+## Live server journeys — [EXAMPLES-SUITE]
+
+`scripts/test-statefulhttp.mjs` and `scripts/test-talon.mjs` start each compiled server under GC and ARC and drive it over loopback HTTP, sharing `scripts/http-journey.mjs`. The Talon journey runs after the server's own tour and pins the status, JSON body and headers of every route: the refusals in the order the API checks them, account ids 0 and one past the last, a withdrawal and a transfer of exactly the balance and of one cent more, an escaped owner name, the preflight, the journal newest first, its 50-row cap, and the request count printed on exit.
+
+Talon's ten `Verdict` cases are registered through `Verdicts::reported`, which also fails the case through `check`: Osprey reports a `Fail` from a module's case as `ok` ([osprey#883](https://github.com/Nimblesite/osprey/issues/883)).
+
 ## Formal verification — [EXAMPLES-PROOFS]
 
 `proofs/` holds kernel-checked Lean 4.25.0 proofs for the pure domain and security boundaries of the examples (`TalonLedger.lean`, `CmsPaths.lean`, `FourFlavorsPricing.lean`, `CleanArchDomain.lean`, `TuiAndGraphics.lean`), paired with one planted-bug mutant per proof in `proofs/mutants/` and a differential conformance oracle in `proofs/oracle/`. `scripts/verify-proofs.sh` (using `scripts/lean-tool.sh` pinned by SHA-256) verifies:
