@@ -131,3 +131,8 @@ test("stray keys keep the cursor and missing repository fields show as ?", TuiTe
 test("network, JSON, directory and readKey failure paths recover cleanly", TuiTests::errorPathsJourneyCase)
 test("loader frames, viewport scrolling and contents paths", TuiTests::loaderAndViewportCase)
 test("property laws: cursor bounds, 22-row viewport visibility, wave bounds and planted bug", TuiTests::cursorAndViewportPropertiesCase)
+test("loader wave: 36 cells, one head at wavePos, exact shades and colours", RenderTests::loaderWaveCase)
+test("loader comet: exact spinner glyphs, colours and trailing dots for six frames", RenderTests::loaderCometCase)
+test("repository rows: the chosen row inverted, the rest plain, byte for byte", RenderTests::repoRowsCase)
+test("file rows: directory, file and chosen shapes and the 22-row window", RenderTests::treeRowsCase)
+test("code screen cuts at 2400 bytes and reports the file's length", RenderTests::codeCutOffCase)

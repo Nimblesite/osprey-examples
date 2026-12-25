@@ -1,0 +1,103 @@
+// Exact-frame checks for the browser's rendering (../browser.osp): every cell
+// of the loader, every row shape of the two list screens and the cut-off of
+// the code screen. A mutation pass left 51 of 86 mutants of browser.osp alive
+// while the journeys only looked for words; these pin the bytes.
+
+namespace api_browser;
+
+import terminal::TerminalUi
+
+module RenderTests {
+    fn rep(text, count) = fold(range(0, count), "", fn(built, _i) => built + text)
+    fn padTo(text, width) = padEnd(text, width, " ") ?: text
+    fn lineOf(frame, index) = listGet(split(frame, "\n") ?: [], index) ?: "<no line ${index}>"
+    fn far(count) = rep("\e[2m░\e[0m", count)
+    fn near() = "\e[96m▓\e[0m"
+    fn mid() = "\e[36m▒\e[0m"
+    fn head(colour) = "\e[${colour}m█\e[0m"
+
+    /// The wave is 36 cells: one bright head at `wavePos`, a shade either side, the rest dim.
+    export fn loaderWaveCase() = {
+        expect(mapList([0, 1, 35, 36, 37, 69, 70, 71, 105, 139, 140], Browser::wavePos),
+            [0, 1, 35, 34, 33, 1, 0, 1, 35, 1, 0])
+        expect(lineOf(Browser::loaderFrame(0), 8), "       " + head(91) + near() + mid() + far(33))
+        expect(lineOf(Browser::loaderFrame(35), 8), "       " + far(33) + mid() + near() + head(95))
+        expect(lineOf(Browser::loaderFrame(37), 8), "       " + far(31) + mid() + near() + head(93) + near() + mid())
+        expect(lineOf(Browser::loaderFrame(3), 8), "       " + far(1) + mid() + near() + head(96) + near() + mid() + far(30))
+    }
+
+    fn cometLine(row) = "          " + row.comet + "\e[0m" + TerminalUi::bold("   Talking to GitHub") +
+        "\e[${row.hue}m" + row.dots + "\e[0m"
+
+    /// Three spinner dots, each with its own colour and phase, then the trailing dots.
+    export fn loaderCometCase() = {
+        let rows = [
+            { frame: 0, comet: "\e[91m⠋\e[92m⠸\e[94m⠦", hue: 91, dots: "   " },
+            { frame: 1, comet: "\e[93m⠙\e[96m⠼\e[95m⠧", hue: 93, dots: ".  " },
+            { frame: 2, comet: "\e[92m⠹\e[94m⠴\e[91m⠇", hue: 92, dots: ".. " },
+            { frame: 3, comet: "\e[96m⠸\e[95m⠦\e[93m⠏", hue: 96, dots: "..." },
+            { frame: 4, comet: "\e[94m⠼\e[91m⠧\e[92m⠋", hue: 94, dots: "   " },
+            { frame: 5, comet: "\e[95m⠴\e[93m⠇\e[96m⠙", hue: 95, dots: ".  " }
+        ]
+        forEachList(rows, fn(row) => expect(lineOf(Browser::loaderFrame(row.frame), 6), cometLine(row)))
+        expect(lineOf(Browser::loaderFrame(0), 0), "\e[?25l\e[2J\e[H")
+        expect(lineOf(Browser::loaderFrame(0), 4),
+            "          " + TerminalUi::bold(TerminalUi::cyan("O S P R E Y")) + TerminalUi::dim("  github browser"))
+        expect(lineOf(Browser::loaderFrame(0), 10),
+            "          " + TerminalUi::dim("live HTTPS  -  api.github.com  -  press q to quit"))
+    }
+
+    fn chosen(text) = "  " + TerminalUi::cyan(">") + " " + TerminalUi::invert(" " + text + " ")
+
+    /// The repository list: the chosen row is inverted, every other row is plain, in order.
+    export fn repoRowsCase() = {
+        let doc = jsonParse("[{\"name\":\"osprey\",\"stargazers_count\":420,\"language\":\"Osprey\"},{\"name\":\"deslop\",\"stargazers_count\":99,\"language\":\"Rust\"}]") ?: 0
+        let plain = fn(name, stars, lang) =>
+            "    " + TerminalUi::bold(padTo(name, 20)) + TerminalUi::yellow("* " + padTo(stars, 7)) + TerminalUi::dim(lang)
+        let lit = fn(name, stars, lang) => chosen(padTo(name, 20) + "* " + padTo(stars, 7) + lang)
+        let second = Browser::screenText(doc, 1, 2)
+        expect(lineOf(second, 4), plain("osprey", "420", "Osprey"))
+        expect(lineOf(second, 5), lit("deslop", "99", "Rust"))
+        let first = Browser::screenText(doc, 0, 2)
+        expect(lineOf(first, 4), lit("osprey", "420", "Osprey"))
+        expect(lineOf(first, 5), plain("deslop", "99", "Rust"))
+        expect(lineOf(first, 1), TerminalUi::bold(TerminalUi::cyan("  OSPREY  -  GitHub Repos: MelbourneDeveloper  (live API)")))
+        expect(lineOf(Browser::screenText(doc, 0, 1), 5), "")
+    }
+
+    fn entry(index) = "{\"name\":\"f${index}\",\"type\":\"${match index { 0 => "dir" _ => "file" }}\",\"size\":${satAdd(index, 100)},\"path\":\"f${index}\"}"
+    fn treeOf(count) = jsonParse("[" + join(mapList(range(0, count) |> toList, entry), ",") + "]") ?: 0
+    fn view(count, sel) = { repo: "osprey", path: "src", tree: treeOf(count), sel: sel, n: count }
+    fn fileRow(index) = "    · " + padTo("f${index}", 34) + TerminalUi::dim("${satAdd(index, 100)} B")
+
+    /// The file list: a directory row, a file row, the chosen row, and the 22-row window around the cursor.
+    export fn treeRowsCase() = {
+        let small = Browser::treeScreen(view(3, 1))
+        expect(lineOf(small, 4), "    \e[1;34m▸ " + padTo("f0", 34) + "\e[0m" + TerminalUi::dim(""))
+        expect(lineOf(small, 5), chosen("· " + padTo("f1", 34) + padTo("101 B", 12)))
+        expect(lineOf(small, 6), fileRow(2))
+        expect(lineOf(small, 7), "")
+        expect(lineOf(small, 1), "  " + TerminalUi::bold(TerminalUi::cyan("FILES  ")) + TerminalUi::green("osprey") + TerminalUi::dim("/src"))
+        let wide = Browser::treeScreen(view(40, 20))
+        expect(lineOf(wide, 4), fileRow(9))
+        expect(lineOf(wide, 15), chosen("· " + padTo("f20", 34) + padTo("120 B", 12)))
+        expect(lineOf(wide, 25), fileRow(30))
+        expect(lineOf(wide, 26), "")
+        let last = Browser::treeScreen(view(30, 29))
+        expect(lineOf(last, 4), fileRow(8))
+        expect(lineOf(last, 25), chosen("· " + padTo("f29", 34) + padTo("129 B", 12)))
+        expect(lineOf(last, 26), "")
+    }
+
+    /// The code screen shows the first 2400 bytes and no more, and says how long the file is.
+    export fn codeCutOffCase() = {
+        let kept = Browser::codeScreen("a.osp", rep("a", 2399) + "Z" + rep("Q", 600))
+        let cut = Browser::codeScreen("a.osp", rep("a", 2400) + "Z" + rep("Q", 599))
+        expect(contains(kept, rep("a", 2399) + "Z\n"), true)
+        expect(contains(cut, rep("a", 2400) + "\n"), true)
+        expect(contains(cut, "Z"), false)
+        expect(contains(kept, "Q"), false)
+        expect(contains(cut, "Q"), false)
+        expect(lineOf(kept, 1), "  " + TerminalUi::bold(TerminalUi::magenta("CODE  ")) + TerminalUi::green("a.osp") + TerminalUi::dim("   (3000 bytes, live raw)"))
+    }
+}

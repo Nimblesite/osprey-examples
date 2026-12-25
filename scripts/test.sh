@@ -398,7 +398,7 @@ tui() {
             check "tui suite builds [$m]" prebuild_suite "$examples/tui/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "tui suite [$m]" run_suite "$examples/tui/test" "$m" tui 5
+            check "tui suite [$m]" run_suite "$examples/tui/test" "$m" tui 10
         fi
     done
 }
