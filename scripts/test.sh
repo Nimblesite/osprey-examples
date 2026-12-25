@@ -184,7 +184,7 @@ cms() {
             check "cms suite builds [$m]" prebuild_suite "$examples/cms/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "cms suite [$m]" run_suite "$examples/cms/test" "$m" cms 2
+            check "cms suite [$m]" run_suite "$examples/cms/test" "$m" cms 3
         fi
     done
     if [ "$mode" != build ]; then
