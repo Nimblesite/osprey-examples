@@ -25,6 +25,13 @@
 - 🚦 Three CI phases, never mixed ([CI-PHASES], enforced by `scripts/ci-phases.py`): (1) `lint` + `security` + `build` (cached artifacts, no tests) → (2) parallel `test` shards on the cached Phase 1 build with coverage, ≤ 15 min each → (3) `coverage` threshold gate (`coverage-thresholds.json`) → one required `CI` check, ≤ 20 min total. ❌ weaken a gate or timeout
 - 📊 Coverage thresholds in `coverage-thresholds.json` only ratchet up ([EXAMPLES-COVERAGE])
 
+## 🧯 No fake proofs, no overfitting ([PROOF-GUARD])
+- 📐 A proof covers shipped code or it is deleted. What is shown about a hand-written copy or model counts for nothing until a test replays the model's cases on the shipped function. ❌ relabel a fake ("a model", "a sketch"): delete it and every claim that rests on it
+- 🧪 ❌ a test that cannot fail: `assert(true)`, a swallowed error, an expected value computed by the code under test
+- 🥇 ❌ a golden recorded from our own output and presented as upstream truth: say where each expected value comes from
+- 🎯 ❌ behaviour keyed on a name, a literal or a test input to make a check pass: fix the rule, not the case
+- 🚦 `scripts/proof-guard.sh` fails CI on an untied proof file, a claim that names no proof file and a hollow assertion. ❌ a line in `scripts/proof-guard/allow.txt` to keep a real claim. Extend the guard → plant the fake in `scripts/proof-guard.test.sh` first
+
 ## ✍️ Code
 - 🐛 Duplication and dead code are bugs ([deslop](https://deslop.live/docs/for-ai/)): check `find-similar` before authoring, `rescan` + `top-offenders` after editing, and ratchet `.deslop.toml` down ([REPO-DUPLICATION])
 - 📏 Files < 500 LOC, functions < 20 LOC. Pure functions, immutable types

@@ -12,7 +12,7 @@ The AST map ([AST-COMPARE-MAP], its [README](../../src/osprey/examples/ast_map/R
 
 ## Graphics without a GPU — [EXAMPLES-GRAPHICS-HEADLESS]
 
-`src/osprey/examples/graphics/headless/bridge.c` defines the six `osp_gfx_*` imports with no window. `scripts/test.sh` links the unchanged scenes against it, runs 660 frames of a stepped clock under GC and ARC, and compares every sampled shader slot, plus a count and digest of every value pushed on every frame, with the scene's `headless.expectedoutput`. It proves the Osprey side of a scene, not the Metal or Direct3D bridge or the shaders.
+`src/osprey/examples/graphics/headless/bridge.c` defines the six `osp_gfx_*` imports with no window. `scripts/test.sh` links the unchanged scenes against it, runs 660 frames of a stepped clock under GC and ARC, and compares every sampled shader slot, plus a count and digest of every value pushed on every frame, with the scene's `headless.expectedoutput`. It checks the Osprey side of a scene, not the Metal or Direct3D bridge or the shaders.
 
 ## Live server journeys — [EXAMPLES-SUITE]
 
@@ -41,6 +41,16 @@ Then `CI` requires every job and summarizes run duration against the 20-minute b
 ## Coverage gate — [EXAMPLES-COVERAGE] [COVERAGE-RATCHET]
 
 `coverage-thresholds.json` is the single source of truth for minimum line coverage of every tested example project (`cleanarch_todo`, `cms`, `projects/four_flavors`, `statefulhttp/client`, `talon/backend`, `tui`). Thresholds only ratchet up: `scripts/coverage.mjs --baseline` fails any PR that lowers a line-coverage threshold or drops a project relative to `origin/main`, and fails on any project below its threshold or missing report.
+
+## No fake proofs — [PROOF-GUARD]
+
+`scripts/proof-guard.sh` runs in `lint` and fails the build on:
+
+- a proof file (Lean, SMT, TLA+, Dafny, Muro, Why3, Coq, or a Rust file with a Kani harness) with no line in `scripts/proof-guard/manifest.txt`, or whose line does not hold: the proof must import the shipped source, be checked on IR the build emits, or emit a table that a test replays on the shipped function; it states at least one result, uses no `sorry`, `admit`, `native_decide` or `axiom`, and a workflow runs it;
+- a line in a document that claims a proof and does not name the tied proof file;
+- an assertion that passes whatever the code does, such as `assert(true)`.
+
+`scripts/proof-guard/allow.txt` explains the sentences that claim nothing; a line that matches nothing fails. `scripts/proof-guard.test.sh` plants each fake in a small repository and requires the guard to fail with its name. The script is the same file in every Nimblesite repository. This repository has no proof files.
 
 ## Released tools only — [REPO-SPLIT]
 

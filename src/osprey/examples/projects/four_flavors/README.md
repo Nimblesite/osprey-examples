@@ -37,4 +37,4 @@ export fn price(d) = match d >= 0 && d <= 10000000 {
 
 `make test ONLY=projects` plants six bugs and requires each to fail to compile with its own diagnostic ([EXAMPLES-BOUNDED](../../../../../docs/specs/examples.md)): a zero rounding step, a negative price, tax applied before the cents conversion, a result promise that is too narrow, a price with no range, and an input range wider than the result promise covers.
 
-Interval arithmetic cannot show `value - value % step` is at least zero, so `nearest` and `price` promise no result range: the property suite tests those results, and nothing proves them.
+Interval arithmetic cannot show `value - value % step` is at least zero, so `nearest` and `price` promise no result range: only the property suite covers those results.

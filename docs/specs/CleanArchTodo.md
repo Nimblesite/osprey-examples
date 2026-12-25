@@ -4,7 +4,7 @@
 
 Cross-cutting concerns are the logging, validation, authorization, timing, error handling, retries and transactions that wrap every request in a business app. In C#, the usual answer is [MediatR](https://github.com/jbogard/MediatR): a library on top of dependency injection and reflection, where each concern is an `IPipelineBehavior<TRequest, TResponse>` class that receives a once-only `next()` delegate. Osprey answers the same problem with a language feature: algebraic effects and their handlers.
 
-This example ports a real, widely used C# app and proves the claim in code. It lives in `src/osprey/examples/cleanarch_todo/`.
+This example ports a real, widely used C# app and backs the claim with code. It lives in `src/osprey/examples/cleanarch_todo/`.
 
 ## Source and licence — [EXAMPLE-CLEANARCH-SOURCE]
 
