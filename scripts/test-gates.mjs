@@ -232,16 +232,31 @@ test("cloud setup installs no download whose pinned SHA-256 differs", { skip: pr
 test("cloud setup puts /etc/hosts back after success, failure and being stopped", { skip: process.platform !== "linux" }, () => {
   withTempDir("setup-hosts-", (dir) => {
     const hosts = path.join(dir, "hosts");
+    const ready = path.join(dir, "ready");
     const original = "127.0.0.1 localhost\n";
     const stubs = `export HTTPS_PROXY=http://proxy:1; curl() { return 1; }; apt_packages() { :; }; sleep() { :; }
       cat() { command cat "${hosts}"; }
       as_root() { case "$1" in tee) command tee "${hosts}" ;; esac; }
       pointed() { grep -q packages-api.ospreylang.dev "${hosts}" || exit 9; }`;
-    for (const [work, status] of [["pointed", 0], ["pointed; exit 3", 3], ["pointed; kill -TERM $BASHPID", 143]]) {
+    for (const [label, call, status] of [
+      ["success", "work() { pointed; }; with_registry work", 0],
+      ["failure", "work() { pointed; exit 3; }; with_registry work", 3],
+      [
+        "external SIGTERM during child",
+        `work() { pointed; touch "${ready}"; exec /bin/sleep 30; }; with_registry work & p=$!; until [ -f "${ready}" ]; do /bin/sleep 0.05; done; kill -TERM "$p"; wait "$p"`,
+        143,
+      ],
+      [
+        "external SIGINT during child",
+        `work() { pointed; touch "${ready}"; exec /bin/sleep 30; }; (until [ -f "${ready}" ]; do /bin/sleep 0.05; done; kill -INT $$) & with_registry work`,
+        130,
+      ],
+    ]) {
       writeFileSync(hosts, original);
-      const result = runSetup("with_registry", stubs, `work() { ${work}; }; with_registry work & wait $!`);
-      assert.equal(result.status, status, `${work}: ${result.stderr}`);
-      assert.equal(readFileSync(hosts, "utf8"), original, work);
+      rmSync(ready, { force: true });
+      const result = runSetup("with_registry", stubs, call);
+      assert.equal(result.status, status, `${label}: ${result.stderr}`);
+      assert.equal(readFileSync(hosts, "utf8"), original, label);
     }
   });
 });
