@@ -143,4 +143,23 @@ module EdgeCases {
             contains(twice.headers, "Location: /api/TodoLists/3\r\n")
         ])
     }
+
+    /// GET /api/TodoItems reads listId, pageNumber and pageSize from the
+    /// query string in any order; what it leaves out is list 0, page 1, 10 rows.
+    export fn queryRouteCase() = {
+        let seeds = TodoHarness::withItems(TodoHarness::pairLists(), listConcat(
+            TodoHarness::itemsFrom(1, 1, TodoHarness::numbered("A", 12), []),
+            TodoHarness::itemsFrom(13, 2, TodoHarness::numbered("B", 3), [])))
+        let body = fn(query) => adminAt(seeds, "GET", "/api/TodoItems" + query, "").partialBody
+        let row = fn(id, title) => "{\"id\":${toString(id)},\"title\":\"${title}\",\"done\":false,\"priority\":\"None\",\"note\":\"\"}"
+        let page = fn(rows, total, previous, next) =>
+            "{\"items\":[${join(rows, ",")}],\"totalCount\":${toString(total)},\"hasPreviousPage\":${toString(previous)},\"hasNextPage\":${toString(next)}}"
+        expect(body(""), page([], 0, false, false))
+        expect(body("?listId=1"), page(mapList([1, 10, 11, 12, 2, 3, 4, 5, 6, 7], fn(id) => row(id, "A${toString(id)}")), 12, false, true))
+        expect(body("?listId=2&pageNumber=2&pageSize=2"), page([row(15, "B3")], 3, true, false))
+        expect(body("?pageSize=2&listId=1&pageNumber=3"), page([row(2, "A2"), row(3, "A3")], 12, true, true))
+        let broken = adminRoute("POST", listsRoute, "{\"title\":\"\"}")
+        expect(broken.partialBody,
+            "{\"title\":\"One or more validation errors occurred.\",\"status\":400,\"errors\":[\"'Title' must not be empty.\"]}")
+    }
 }
