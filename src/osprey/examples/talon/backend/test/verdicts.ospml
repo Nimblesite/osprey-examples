@@ -1,0 +1,13 @@
+// Until osprey#883 is fixed, `test` reports a `Fail` returned by a module's case
+// as `ok`. Every verdict therefore also goes through the `check` builtin here,
+// so a failing case fails the suite today. [TESTING-VERDICT]
+namespace bank
+
+(** The bridge from a case's Verdict to an assertion the runner counts. *)
+module Verdicts
+    (** `verdict`, after failing the running case when it is a `Fail`. *)
+    export reported verdict =
+        _told = match verdict
+            Fail reason => check reason "Pass" "Fail"
+            _ => check "verdict" "Pass" "Pass"
+        verdict

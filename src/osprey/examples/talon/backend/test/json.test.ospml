@@ -22,6 +22,7 @@ module JsonCases
         check "backslash" "${q}path${q}:${q}C:${bs}${bs}tmp${q}" (Json::strField "path" "C:${bs}tmp")
         check "backslash before quote stays two escapes" "${q}s${q}:${q}${bs}${bs}${bs}${q}${q}" (Json::strField "s" "${bs}${q}")
         check "control characters escape to hex" "${q}c${q}:${q}${bs}u0009${bs}u001f${q}" (Json::strField "c" ((fromCodePoint 9 ?: "") + (fromCodePoint 31 ?: "")))
+        check "NUL escapes to its hex form, never a raw byte" "${q}c${q}:${q}a${bs}u0000b${bs}u0000${q}" (Json::strField "c" "a\0b\0")
         check "empty value" "${q}note${q}:${q}${q}" (Json::strField "note" "")
 
     hasKey doc index count = Json::everyRow index count (\i => Json::scalar doc "[${i}].k" == "ok")

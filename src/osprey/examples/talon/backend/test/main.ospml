@@ -12,13 +12,13 @@ test "scalar fields encode with quoted keys" JsonCases::fieldCase
 test "string escaping is applied exactly once" JsonCases::escapeCase
 test "obj and arr compose into documents" JsonCases::structureCase
 test "error body is a valid escaped object" JsonCases::errorCase
-test "namable enforces a non-empty owner" AccountCases::namableCase
-test "movable enforces positive whole cents" AccountCases::movableCase
-test "Outcome classifies landed vs refused" AccountCases::outcomeCase
-test "Account renders escaped JSON" AccountCases::jsonCase
-test "Account renders an aligned TUI row" AccountCases::rowCase
-test "handler values reuse state and isolate factory instances" AccountCases::mockedVaultCase
-test "invalid payments never perform storage operations" AccountCases::guardCase
-test "property laws: Money roundtrip, sign classification and formatting across Int64" PropertyCases::moneyPropertiesCase
-test "property laws: Json and Accounts encoding always produce valid JSON" PropertyCases::jsonPropertiesCase
-test "stateful model check: ledger conserves money, blocks overdrafts and catches planted bug" PropertyCases::ledgerConservationCase
+test "namable enforces a non-empty owner" (\() => Verdicts::reported (AccountCases::namableCase ()))
+test "movable enforces positive whole cents" (\() => Verdicts::reported (AccountCases::movableCase ()))
+test "Outcome classifies landed vs refused" (\() => Verdicts::reported (AccountCases::outcomeCase ()))
+test "Account renders escaped JSON" (\() => Verdicts::reported (AccountCases::jsonCase ()))
+test "Account renders an aligned TUI row" (\() => Verdicts::reported (AccountCases::rowCase ()))
+test "handler values reuse state and isolate factory instances" (\() => Verdicts::reported (AccountCases::mockedVaultCase ()))
+test "invalid payments never perform storage operations" (\() => Verdicts::reported (AccountCases::guardCase ()))
+test "property laws: Money roundtrip, sign classification and formatting across Int64" (\() => Verdicts::reported (PropertyCases::moneyPropertiesCase ()))
+test "property laws: Json and Accounts encoding always produce valid JSON" (\() => Verdicts::reported (PropertyCases::jsonPropertiesCase ()))
+test "stateful model check: ledger conserves money, blocks overdrafts and catches planted bug" (\() => Verdicts::reported (PropertyCases::ledgerConservationCase ()))
