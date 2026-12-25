@@ -7,6 +7,9 @@ import prop::{Gen, GenCollections}
 import prop_assert::PropAssert
 
 module CmsPathTests {
+    /// A page two levels down, as the editor names it.
+    fn pagePath() = "content/a.md"
+
     fn roots() = ["content", "media"]
 
     fn isSafe(path) = match Paths::safePath(roots(), path) {
@@ -78,7 +81,7 @@ module CmsPathTests {
         let misplaced = "path must be a visible file under one of: content, media"
         expect(byteLength(sized(200)), 200)
         forEachList([
-            { path: "content/a.md", answer: "ok content/a.md" },
+            { path: pagePath(), answer: "ok content/a.md" },
             { path: "media/a/b/c.png", answer: "ok media/a/b/c.png" },
             { path: sized(200), answer: "ok ${sized(200)}" },
             { path: sized(201), answer: "path is longer than 200 bytes" },
@@ -97,12 +100,12 @@ module CmsPathTests {
             { text: ";", plain: false }, { text: ";a", plain: false }, { text: "a;", plain: false },
             { text: "a b", plain: false }, { text: "'", plain: false }, { text: "a\nb", plain: false }
         ], fn(row) => expect(Paths::plainText(row.text), row.plain))
-        expect(Paths::folderOf("content/a.md"), "content")
+        expect(Paths::folderOf(pagePath()), "content")
         expect(Paths::folderOf("content/blog/2026/index.md"), "content/blog/2026")
     }
 
     export fn kindClassificationCase() = forEachList([
-        { path: "content/a.md", kind: "markdown", media: false },
+        { path: pagePath(), kind: "markdown", media: false },
         { path: "content/A.MARKDOWN", kind: "markdown", media: false },
         { path: "media/p.PNG", kind: "image", media: true },
         { path: "media/p.avif", kind: "image", media: true },

@@ -5,9 +5,18 @@ namespace bank
 
 (** The bridge from a case's Verdict to an assertion the runner counts. *)
 module Verdicts
+    (** What a verdict tells the runner: "Pass", or the reason it failed. *)
+    export told verdict = match verdict
+        Fail reason => reason
+        _ => "Pass"
+
     (** `verdict`, after failing the running case when it is a `Fail`. *)
     export reported verdict =
-        _told = match verdict
-            Fail reason => check reason "Pass" "Fail"
-            _ => check "verdict" "Pass" "Pass"
+        _told = check "verdict" "Pass" (told verdict)
         verdict
+
+module VerdictCases
+    export toldCase () =
+        check "a failure tells its reason" "overdrawn" (Verdicts::told (Fail(reason = "overdrawn")))
+        check "a pass tells Pass" "Pass" (Verdicts::told Pass)
+        check "a skip is not a failure" "Pass" (Verdicts::told (Skip(why = "later")))

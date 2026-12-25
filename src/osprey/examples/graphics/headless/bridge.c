@@ -1,7 +1,7 @@
 // The six osp_gfx_* imports with no window or GPU [EXAMPLES-GRAPHICS-HEADLESS]: scripts/test.sh links the unchanged
 // scenes against it, so their Osprey code runs on any machine. The clock steps FRAME_MS per frame, and each
 // SAMPLE_EVERY-th frame prints every slot a shader would read, so the output is the same on every run. Closing
-// prints how many values the scene pushed and an FNV-1a digest of all of them in order, which pins the frames
+// prints how many values the scene pushed and a digest of all of them in order (the FNV-1a constants, folded a 64-bit word at a time), which pins the frames
 // between two samples as well.
 // The run outlasts the longest period in base.osp (558 s), so a turn that should wrap is seen to.
 #include "../ospgfx_abi.h"

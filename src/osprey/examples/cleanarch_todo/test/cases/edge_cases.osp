@@ -6,20 +6,22 @@ namespace todo;
 
 fn adminAt(seeds, method, route, body) = TodoHarness::routeOver(seeds, TodoHarness::admin(), method, route, body)
 fn adminRoute(method, route, body) = adminAt(TodoHarness::empty(), method, route, body)
+/// A 201 whose Location header is exactly `where`.
+fn createdAt(reply, where) = reply.status == 201 && contains(reply.headers, "Location: ${where}\r\n")
 fn statusIs(label, reply, code) = checkAll(label, [reply.status == code])
 
 module EdgeCases {
-    // The list collection's route, and list 2's own.
+    // The list collection's route, list 2's own and item 1's.
     let listsRoute = "/api/TodoLists"
     let listTwoRoute = "/api/TodoLists/2"
+    let itemOneRoute = "/api/TodoItems/1"
 
     /// POST /api/TodoLists: 201, a Location header, the bare new id.
     export fn createListRouteCase() = {
         let made = adminRoute("POST", listsRoute,
             "{\"title\":\"Shopping\"}")
         checkAll("201 with location and bare id body", [
-            made.status == 201,
-            contains(made.headers, "Location: /api/TodoLists/1\r\n"),
+            createdAt(made, "/api/TodoLists/1"),
             made.partialBody == "1",
             contains(made.headers, "application/json")
         ])
@@ -85,16 +87,15 @@ module EdgeCases {
         let made = adminRoute("POST", "/api/TodoItems",
             "{\"listId\":1,\"title\":\"Milk\"}")
         checkAll("201 with item location", [
-            made.status == 201,
-            contains(made.headers, "Location: /api/TodoItems/1\r\n")
+            createdAt(made, itemOneRoute)
         ])
         let seeds = TodoHarness::milkStore(false)
         let path = "/api/TodoItems/UpdateDetail/1"
         let body = "{\"id\":1,\"listId\":1,\"priority\":2,\"note\":\"soon\"}"
         let detail = adminAt(seeds, "PATCH", path, body)
         let stray = adminRoute("PATCH", path, body)
-        let done = adminAt(seeds, "PUT", "/api/TodoItems/1", "{\"id\":1,\"title\":\"Milk\",\"done\":true}")
-        let gone = adminAt(seeds, "DELETE", "/api/TodoItems/1", "")
+        let done = adminAt(seeds, "PUT", itemOneRoute, "{\"id\":1,\"title\":\"Milk\",\"done\":true}")
+        let gone = adminAt(seeds, "DELETE", itemOneRoute, "")
         checkAll("patch update detail 204, put 204, delete 204, missing 404", [
             detail.status == 204,
             stray.status == 404,
@@ -135,12 +136,8 @@ module EdgeCases {
         let once = post(["X"])
         let twice = post(["X", "Y"])
         checkAll("a retried write lands once, after the rivals' rows", [
-            once.status == 201,
-            once.partialBody == "2",
-            contains(once.headers, "Location: /api/TodoLists/2\r\n"),
-            twice.status == 201,
-            twice.partialBody == "3",
-            contains(twice.headers, "Location: /api/TodoLists/3\r\n")
+            createdAt(once, "/api/TodoLists/2"), once.partialBody == "2",
+            createdAt(twice, "/api/TodoLists/3"), twice.partialBody == "3"
         ])
     }
 

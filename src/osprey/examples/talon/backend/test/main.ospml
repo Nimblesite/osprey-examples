@@ -12,6 +12,7 @@ test "scalar fields encode with quoted keys" JsonCases::fieldCase
 test "string escaping is applied exactly once" JsonCases::escapeCase
 test "obj and arr compose into documents" JsonCases::structureCase
 test "error body is a valid escaped object" JsonCases::errorCase
+test "a failed verdict reaches the runner as its reason" VerdictCases::toldCase
 test "namable enforces a non-empty owner" (\() => Verdicts::reported (AccountCases::namableCase ()))
 test "movable enforces positive whole cents" (\() => Verdicts::reported (AccountCases::movableCase ()))
 test "Outcome classifies landed vs refused" (\() => Verdicts::reported (AccountCases::outcomeCase ()))

@@ -42,6 +42,10 @@ module TaskBoardTests {
         { text: ui.text, rawStates: ui.rawStates, cursor: cursor, status: status, count: serverCount }
     }
 
+    /// What an empty board says, and how the footer starts once there is a task.
+    fn emptyBoard() = "no tasks yet"
+    fn cursorLine() = "cursor on task "
+
     fn inClampRange(v, hi) = match hi <= 0 {
         true => v == 0
         false => v >= 0 && v < hi
@@ -54,8 +58,8 @@ module TaskBoardTests {
         expect(out.cursor, 0)
         expect(out.status, "refreshed from server")
         PropAssert::hasAll(out.text, [
-            "no tasks yet", "added task from TUI #1", "added task from TUI #2",
-            "cursor on task ", " of 2", "goodbye!"
+            emptyBoard(), "added task from TUI #1", "added task from TUI #2",
+            cursorLine(), " of 2", "goodbye!"
         ])
     }
 
@@ -73,7 +77,7 @@ module TaskBoardTests {
         expect(cursors, [0, 1, 1, 2, 2, 1, 0, 0])
         let moved = after(["j", "j", "k"])
         expect(moved.count, 3)
-        PropAssert::hasAll(moved.text, ["cursor on task ", " of 3", TerminalUi::invert(" #2 ")])
+        PropAssert::hasAll(moved.text, [cursorLine(), " of 3", TerminalUi::invert(" #2 ")])
         expect(contains(moved.text, TerminalUi::invert(" #4 ")), false)
     }
 
@@ -81,10 +85,10 @@ module TaskBoardTests {
     export fn emptyAndFilledScreensCase() = {
         let empty = TaskBoard::screen("", 0, "ready")
         let one = TaskBoard::screen("#1 only\n", 0, "ready")
-        expect(contains(empty, "no tasks yet"), true)
-        expect(contains(empty, "cursor on task "), false)
-        expect(contains(one, "no tasks yet"), false)
-        PropAssert::hasAll(one, ["cursor on task ", " of 1", TerminalUi::invert(" #1 "), "only", "ready"])
+        expect(contains(empty, emptyBoard()), true)
+        expect(contains(empty, cursorLine()), false)
+        expect(contains(one, emptyBoard()), false)
+        PropAssert::hasAll(one, [cursorLine(), " of 1", TerminalUi::invert(" #1 "), "only", "ready"])
         expect(mapList(["", "\n", "#1 a\n", "#1 a\n#2 b\n"], TaskBoard::rowCount), [0, 1, 1, 2])
     }
 

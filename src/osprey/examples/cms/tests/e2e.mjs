@@ -208,8 +208,7 @@ async function misdirected(ctx) {
   }
   refusal(await fileCall(ctx, "DELETE", "/api/file", "content/blog"), 404, "content/blog does not exist", say(ctx, "DELETE /api/file content/blog, a folder"));
   equal(head(ctx.site), before, say(ctx, "misdirected requests: no new commit"));
-  equal(git(ctx.site, "status", "--porcelain"), "", say(ctx, "misdirected requests: nothing written, working tree clean"));
-  alive(ctx, say(ctx, "after the misdirected requests"));
+  settled(ctx, "misdirected requests");
 }
 
 /** Edit the home page and save it; save the same text again, which changes nothing. */
@@ -269,6 +268,18 @@ async function removedFromSite(ctx, file) {
 /** Media is deleted like a page, and committed as such. */
 const deletedMedia = (ctx) => removedFromSite(ctx, "media/notes.txt");
 
+/** After `what`, nothing was written and the server still answers. */
+function settled(ctx, what) {
+  equal(git(ctx.site, "status", "--porcelain"), "", say(ctx, `${what}: nothing written, working tree clean`));
+  alive(ctx, say(ctx, `after the ${what}`));
+}
+
+/** `file` is not on the site and no commit was made since `before`. */
+function absent(ctx, file, before, label) {
+  ok(!exists(ctx.site, file), `${label}: the target was not created`);
+  equal(head(ctx.site), before, `${label}: no new commit`);
+}
+
 /** Send every part of `bytes` to `file` in order: the early parts are only acknowledged and commit nothing; the last reply is returned. */
 async function deliver(ctx, file, bytes) {
   const split = parts(bytes);
@@ -276,8 +287,7 @@ async function deliver(ctx, file, bytes) {
   for (const [index, body] of split.slice(0, -1).entries()) {
     const label = say(ctx, `POST /api/upload ${file} part ${index} of ${split.length}`);
     equal(json(await send(ctx, file, { part: index, parts: split.length }, body), 200, label).received, index, `${label}: {"received": ${index}}`);
-    ok(!exists(ctx.site, file), `${label}: the target is left as it was`);
-    equal(head(ctx.site), before, `${label}: no commit`);
+    absent(ctx, file, before, label);
   }
   const last = split.length - 1;
   return json(await send(ctx, file, { part: last, parts: split.length }, split.at(-1)), 200, say(ctx, `POST /api/upload ${file} part ${last} of ${split.length}`));
@@ -339,10 +349,7 @@ function refused(split) {
 async function rejectedUploads(ctx) {
   const attempts = refused(parts(clip(590_000)));
   const before = head(ctx.site);
-  const untouched = async (label, file) => {
-    ok(!exists(ctx.site, file), `${label}: the target was not created`);
-    equal(head(ctx.site), before, `${label}: no new commit`);
-  };
+  const untouched = async (label, file) => absent(ctx, file, before, label);
   for (const [file, params, body, reason] of attempts) {
     const label = say(ctx, `POST /api/upload ${file} ${JSON.stringify(params)}`);
     equal(failure(await send(ctx, file, params, body), 400, label).error, reason, `${label}: the reason`);
@@ -380,8 +387,7 @@ async function unsafePaths(ctx) {
   deepEqual(snapshot(ctx.site), untouched, say(ctx, "unsafe paths: nothing on disk was written, removed or changed"));
   ok(readFileSync(path.join(ctx.site, ".git/config")).equals(config), say(ctx, "unsafe paths: .git/config is untouched"));
   ok(!existsSync(outside), say(ctx, "unsafe paths: nothing was written beside the site"));
-  equal(git(ctx.site, "status", "--porcelain"), "", say(ctx, "unsafe paths: working tree clean"));
-  alive(ctx, say(ctx, "after the unsafe paths"));
+  settled(ctx, "unsafe paths");
 }
 
 /** The 200-byte path is the longest the rule lets through: a missing file (404), never an unsafe one (400). */

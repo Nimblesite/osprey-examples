@@ -43,12 +43,14 @@ module PropertyCases
     (** Typed JSON encoder always produces valid JSON: text without NUL parses
         back to itself; a NUL leaves as `\u0000`, never as a raw byte (the
         runtime's own parser refuses that escape, so it is checked as text). *)
-    parsesBackTo text encoded = match jsonParse encoded
+    parsedAnd text holds = match jsonParse text
         Error _ => false
         Success doc =>
-            got = jsonGet doc "v" ?: ""
+            ok = holds doc
             _freed = jsonFree doc ?: 0
-            got == text
+            ok
+
+    parsesBackTo text encoded = parsedAnd encoded (\doc => (jsonGet doc "v" ?: "") == text)
 
     jsonRoundtrips text =
         encoded = Json::obj (Json::strField "v" text)
@@ -66,12 +68,8 @@ module PropertyCases
             true => contains doc "\\u0000" && contains doc "\0" == false && contains doc "\"cents\":${t.third}," && contains doc "\"balance\":\"${shown}\"}"
             false => accountParses (doc, t.third, shown)
 
-    accountParses (doc, cents, shown) = match jsonParse doc
-        Error _ => false
-        Success parsed =>
-            ok = (jsonGet parsed "cents" ?: "") == "${cents}" && (jsonGet parsed "balance" ?: "") == shown
-            _freed = jsonFree parsed ?: 0
-            ok
+    accountParses (doc, cents, shown) = parsedAnd doc (\parsed =>
+        (jsonGet parsed "cents" ?: "") == "${cents}" && (jsonGet parsed "balance" ?: "") == shown)
 
     export jsonPropertiesCase () =
         quoted = expectPassed ("Json::strField round-trips through jsonParse", Prop::check (cfg (), GenCollections::stringBoundary, \s => s, jsonRoundtrips))

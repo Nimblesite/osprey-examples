@@ -10,11 +10,22 @@ type Routed = Ask { request: Request, status: int, location: string } | Refuse {
 
 /// The edge of the application: the only module that knows JSON and HTTP routes.
 module EdgeTodo {
-    /// One request: route, decode, send through the pipeline, encode.
-    export fn answer(method, path, body) = {
+    /// One request: route, decode, send through the pipeline, encode. A body
+    /// that is neither empty nor JSON is refused before it is routed.
+    export fn answer(method, path, body) = match jsonDecode(bodyOr(body)) {
+        Error { message: _why } => text(400, "the body is not JSON")
+        Success { value: doc } => answered(method, path, doc)
+    }
+
+    fn bodyOr(body) = match trim(body) {
+        "" => "null"
+        _ => body
+    }
+
+    fn answered(method, path, doc) = {
         let parts = split(path, "?") ?: [path]
         let route = split(drop(listGet(parts, 0) ?: path, 1), "/") ?: []
-        match routed(listConcat([method], route), listGet(parts, 1) ?: "", Doc::parse(body)) {
+        match routed(listConcat([method], route), listGet(parts, 1) ?: "", doc) {
             Ask { request, status, location } => match TodoDispatch::dispatch(request) {
                 Success { value: reply } => respond(status, "application/json", created(location, reply), encoded(reply))
                 Error { message: message } => refused(message)
@@ -92,7 +103,7 @@ module EdgeTodo {
 
     /// A 204 for a numeric route id that agrees with the payload, when present.
     fn byId(id, accepts, request) = match parseInt(id) {
-        Error { message: message } => Refuse { status: 400, why: message }
+        Error { message: _why } => Refuse { status: 400, why: "the id in the url must be a whole number: ${id}" }
         Success { value: found } => match accepts(found) {
             true => routeTo(request(found), 204, "")
             false => Refuse { status: 400, why: "the id in the url must match the id in the payload" }

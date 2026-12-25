@@ -202,7 +202,7 @@ cms_starts() {
     local bin site got pid tick=0 port rc=0
     bin=$(bin_of cms gc)
     [ -x "$bin" ] || { echo "missing cached binary: $bin"; return 1; }
-    port=$(node -e 'import(process.argv[1]).then(async (m) => console.log(await m.freePort()))' "$here/scripts/http-journey.mjs") || return 1
+    port=$(node "$here/scripts/http-journey.mjs") || return 1
     site=$(mktemp -d)
     got="$site.out"
     env -i PATH="$PATH" "CMS_REPO=$site" CMS_ROOTS=content "CMS_PORT=$port" "$bin" >"$got" 2>&1 &
@@ -405,7 +405,7 @@ talon() {
             check "talon backend suite builds [$m]" prebuild_suite "$examples/talon/backend/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "talon backend suite [$m]" run_suite "$examples/talon/backend/test" "$m" talon 18
+            check "talon backend suite [$m]" run_suite "$examples/talon/backend/test" "$m" talon 19
             check "talon backend golden [$m]" run_talon_golden "$(bin_of talon_backend "$m")"
         fi
     done

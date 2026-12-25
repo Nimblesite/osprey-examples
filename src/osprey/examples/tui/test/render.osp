@@ -11,6 +11,9 @@ module RenderTests {
     fn rep(text, count) = fold(range(0, count), "", fn(built, _i) => built + text)
     fn padTo(text, width) = padEnd(text, width, " ") ?: text
     fn lineOf(frame, index) = listGet(split(frame, "\n") ?: [], index) ?: "<no line ${index}>"
+    /// `wants` are the frame's lines from `first` on, in order.
+    fn rowsFrom(frame, first, wants) = forEachList(range(0, length(wants)) |> toList,
+        fn(at) => expect(lineOf(frame, satAdd(first, at)), listGet(wants, at) ?: "<no row ${at}>"))
     fn far(count) = rep("\e[2m░\e[0m", count)
     fn near() = "\e[96m▓\e[0m"
     fn mid() = "\e[36m▒\e[0m"
@@ -20,10 +23,13 @@ module RenderTests {
     export fn loaderWaveCase() = {
         expect(mapList([0, 1, 35, 36, 37, 69, 70, 71, 105, 139, 140], Browser::wavePos),
             [0, 1, 35, 34, 33, 1, 0, 1, 35, 1, 0])
-        expect(lineOf(Browser::loaderFrame(0), 8), "       " + head(91) + near() + mid() + far(33))
-        expect(lineOf(Browser::loaderFrame(35), 8), "       " + far(33) + mid() + near() + head(95))
-        expect(lineOf(Browser::loaderFrame(37), 8), "       " + far(31) + mid() + near() + head(93) + near() + mid())
-        expect(lineOf(Browser::loaderFrame(3), 8), "       " + far(1) + mid() + near() + head(96) + near() + mid() + far(30))
+        let waves = [
+            { frame: 0, cells: head(91) + near() + mid() + far(33) },
+            { frame: 35, cells: far(33) + mid() + near() + head(95) },
+            { frame: 37, cells: far(31) + mid() + near() + head(93) + near() + mid() },
+            { frame: 3, cells: far(1) + mid() + near() + head(96) + near() + mid() + far(30) }
+        ]
+        forEachList(waves, fn(wave) => expect(lineOf(Browser::loaderFrame(wave.frame), 8), "       " + wave.cells))
     }
 
     fn cometLine(row) = "          " + row.comet + "\e[0m" + TerminalUi::bold("   Talking to GitHub") +
@@ -55,12 +61,9 @@ module RenderTests {
         let plain = fn(name, stars, lang) =>
             "    " + TerminalUi::bold(padTo(name, 20)) + TerminalUi::yellow("* " + padTo(stars, 7)) + TerminalUi::dim(lang)
         let lit = fn(name, stars, lang) => chosen(padTo(name, 20) + "* " + padTo(stars, 7) + lang)
-        let second = Browser::screenText(doc, 1, 2)
-        expect(lineOf(second, 4), plain("osprey", "420", "Osprey"))
-        expect(lineOf(second, 5), lit("deslop", "99", "Rust"))
         let first = Browser::screenText(doc, 0, 2)
-        expect(lineOf(first, 4), lit("osprey", "420", "Osprey"))
-        expect(lineOf(first, 5), plain("deslop", "99", "Rust"))
+        rowsFrom(Browser::screenText(doc, 1, 2), 4, [plain("osprey", "420", "Osprey"), lit("deslop", "99", "Rust")])
+        rowsFrom(first, 4, [lit("osprey", "420", "Osprey"), plain("deslop", "99", "Rust")])
         expect(lineOf(first, 1), TerminalUi::bold(TerminalUi::cyan("  OSPREY  -  GitHub Repos: MelbourneDeveloper  (live API)")))
         expect(lineOf(Browser::screenText(doc, 0, 1), 5), "")
     }
@@ -68,31 +71,26 @@ module RenderTests {
     fn entry(index) = "{\"name\":\"f${index}\",\"type\":\"${match index { 0 => "dir" _ => "file" }}\",\"size\":${satAdd(index, 100)},\"path\":\"f${index}\"}"
     fn treeOf(count) = jsonParse("[" + join(mapList(range(0, count) |> toList, entry), ",") + "]") ?: 0
     fn view(count, sel) = { repo: "osprey", path: "src", tree: treeOf(count), sel: sel, n: count }
+    fn chosenFile(index) = chosen("· " + padTo("f${index}", 34) + padTo("${satAdd(index, 100)} B", 12))
+    /// Rows `first` to `last` of the file list with `sel` chosen, then the blank line under the window.
+    fn window(first, last, sel) = listConcat(mapList(range(first, satAdd(last, 1)) |> toList,
+        fn(index) => match index == sel { true => chosenFile(index) false => fileRow(index) }), [""])
     fn fileRow(index) = "    · " + padTo("f${index}", 34) + TerminalUi::dim("${satAdd(index, 100)} B")
 
     /// The file list: a directory row, a file row, the chosen row, and the 22-row window around the cursor.
     export fn treeRowsCase() = {
         let small = Browser::treeScreen(view(3, 1))
-        expect(lineOf(small, 4), "    \e[1;34m▸ " + padTo("f0", 34) + "\e[0m" + TerminalUi::dim(""))
-        expect(lineOf(small, 5), chosen("· " + padTo("f1", 34) + padTo("101 B", 12)))
-        expect(lineOf(small, 6), fileRow(2))
-        expect(lineOf(small, 7), "")
+        rowsFrom(small, 4, ["    \e[1;34m▸ " + padTo("f0", 34) + "\e[0m" + TerminalUi::dim(""), chosenFile(1), fileRow(2), ""])
         expect(lineOf(small, 1), "  " + TerminalUi::bold(TerminalUi::cyan("FILES  ")) + TerminalUi::green("osprey") + TerminalUi::dim("/src"))
-        let wide = Browser::treeScreen(view(40, 20))
-        expect(lineOf(wide, 4), fileRow(9))
-        expect(lineOf(wide, 15), chosen("· " + padTo("f20", 34) + padTo("120 B", 12)))
-        expect(lineOf(wide, 25), fileRow(30))
-        expect(lineOf(wide, 26), "")
-        let last = Browser::treeScreen(view(30, 29))
-        expect(lineOf(last, 4), fileRow(8))
-        expect(lineOf(last, 25), chosen("· " + padTo("f29", 34) + padTo("129 B", 12)))
-        expect(lineOf(last, 26), "")
+        rowsFrom(Browser::treeScreen(view(40, 20)), 4, window(9, 30, 20))
+        rowsFrom(Browser::treeScreen(view(30, 29)), 4, window(8, 29, 29))
     }
 
     /// The code screen shows the first 2400 bytes and no more, and says how long the file is.
     export fn codeCutOffCase() = {
-        let kept = Browser::codeScreen("a.osp", rep("a", 2399) + "Z" + rep("Q", 600))
-        let cut = Browser::codeScreen("a.osp", rep("a", 2400) + "Z" + rep("Q", 599))
+        let shown = fn(lead) => Browser::codeScreen("a.osp", rep("a", lead) + "Z" + rep("Q", satSub(2999, lead)))
+        let kept = shown(2399)
+        let cut = shown(2400)
         expect(contains(kept, rep("a", 2399) + "Z\n"), true)
         expect(contains(cut, rep("a", 2400) + "\n"), true)
         expect(contains(cut, "Z"), false)

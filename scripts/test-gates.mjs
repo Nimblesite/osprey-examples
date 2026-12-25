@@ -238,7 +238,7 @@ test("test.sh fails a suite or doctest run that stops partway with exit 0 [EXAMP
     assert.match(doctests(21), /FAIL cleanarch_todo doctests\s+expected 22 passing doctests, got 21/);
     assert.doesNotMatch(doctests(21), /FAIL cleanarch_todo suite/);
     // Talon's run also counts the examples of @osprey/prop, whose own count is taken off.
-    const talon = (total) => run("talon", `${suite(18)}\nEND\ncase "$1" in */prop) n=66 ;; *) n=${total} ;; esac\ncat <<END\ndoctests: $n passed, 0 failed`);
+    const talon = (total) => run("talon", `${suite(19)}\nEND\ncase "$1" in */prop) n=66 ;; *) n=${total} ;; esac\ncat <<END\ndoctests: $n passed, 0 failed`);
     assert.doesNotMatch(talon(73).stdout, /FAIL talon backend doctests/);
     assert.match(talon(72).stdout, /expected 7 passing doctests, got 6 \(72 run, 66 of them in \S+packages\/prop\)/);
   });

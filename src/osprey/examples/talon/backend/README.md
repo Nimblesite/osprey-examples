@@ -3,7 +3,7 @@
 The server behind [Talon Bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md), whose app is in Osprey Native. It keeps the ledger in SQLite behind effect handlers and answers the JSON API. The compiler, formatter and language server test against it.
 
 ```bash
-make test ONLY=talon                              # 18 tests, 7 doctests, byte-exact golden and live HTTP journey under GC and ARC
+make test ONLY=talon                              # 19 tests, 7 doctests, byte-exact golden and live HTTP journey under GC and ARC
 osprey src/osprey/examples/talon/backend --run    # serves the API at http://127.0.0.1:18790
 osprey test src/osprey/examples/talon/backend/test
 ```
