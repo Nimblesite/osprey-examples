@@ -321,7 +321,7 @@ statefulhttp() {
             check "statefulhttp client suite builds [$m]" prebuild_suite "$examples/statefulhttp/client/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "statefulhttp client suite [$m]" run_suite "$examples/statefulhttp/client/test" "$m" statefulhttp_client 3
+            check "statefulhttp client suite [$m]" run_suite "$examples/statefulhttp/client/test" "$m" statefulhttp_client 5
         fi
     done
     if [ "$mode" != build ]; then
