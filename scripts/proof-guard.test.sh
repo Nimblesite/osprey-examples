@@ -193,6 +193,9 @@ if run --audit nothing; then bad "an audit of a runner with no proofs: the guard
 fresh; line README.md 'The parser is formally verified.'
 fails "a document that claims a proof nobody wrote" "README.md:3:The parser is formally verified. <- claims a proof and names no tied proof file"
 
+fresh; edit guard/manifest.txt 's#proofs.rs | kani#proofs.rs | unfinished#'; line README.md 'Adding never overflows, proved in crates/core/src/proofs.rs.'
+fails "a claim that rests on a harness Kani has not finished" "README.md:3:Adding never overflows"
+
 fresh; put site/index.html <<'EOF'
 <p>Every route is PROVED correct by Lean.</p>
 EOF
@@ -216,9 +219,25 @@ passes "an everyday use of the word"
 fresh; line README.md 'Halving is the inverse of doubling: the theorem is in MathProofs.lean.'
 passes "a claim that names its tied proof file"
 
+fresh; line README.md 'Adding never overflows, proved in crates/core/src/proofs.rs.'
+passes "a claim that names a file of harnesses Kani finished"
+
 # The list of explained lines cannot switch the check off.
 fresh; line README.md 'The approach is proven in production.'; line guard/allow.txt 'README.md | proven in production | about experience, not a proof'
 passes "a sentence the allow list explains"
+
+# An explanation covers its own words, once: not the rest of its line, nor the next line that uses them.
+manual='see the [formal verification](https://example.invalid/) guide'
+fresh; line README.md "For proofs $manual."; line guard/allow.txt "README.md | $manual | a link"
+passes "a link the allow list explains"
+fresh; line README.md "For proofs $manual, and the registry server is formally verified."; line guard/allow.txt "README.md | $manual | a link"
+fails "a claim added to an explained line" "README.md:3:For proofs"
+fresh; line README.md "Every endpoint is proven safe, $manual."; line guard/allow.txt "README.md | $manual | a link"
+fails "a claim in front of explained words" "README.md:3:Every endpoint"
+fresh; line README.md "For proofs $manual; for every endpoint too, $manual."; line guard/allow.txt "README.md | $manual | a link"
+fails "explained words used twice on a line" "README.md:3:For proofs"
+fresh; line README.md "For proofs $manual."; line README.md "For the safety of every endpoint $manual."; line guard/allow.txt "README.md | $manual | a link"
+fails "a second line with explained words" "this phrase explains 2 lines, not one"
 
 fresh; line README.md 'The parser is formally verified.'; line guard/allow.txt '* | * | anything'
 fails "an allow line for every file and every phrase" "a pattern would explain lines nobody has read"
@@ -232,7 +251,7 @@ fresh; line README.md 'The parser is formally verified.'; line guard/allow.txt '
 fails "an allow line for a folder" "a pattern would explain lines nobody has read"
 
 fresh; for part in parser lexer linter printer; do line README.md "The $part is formally verified."; done; line guard/allow.txt 'README.md | is formally verified | a feature'
-fails "an allow line whose phrase covers many lines" "this phrase explains 5 lines, too many for one reason"
+fails "an allow line whose phrase covers many lines" "this phrase explains 5 lines, not one"
 
 fresh; put docs/provers.md <<'EOF'
 The editor shows each theorem.
