@@ -5,7 +5,7 @@ Task server and terminal client using value effects for storage, metrics, persis
 | File | What it is |
 |------|------------|
 | [`server.osp`](server.osp) | A live HTTP task server. `Db` (application data), `Metrics` (server runtime) and `Persist` (on-disk snapshot) are three effects, each owning its mutable state in the handler installed for that layer. Routes request effects without choosing their implementation. |
-| [`tui.osp`](client/tui.osp) & [`board.osp`](client/board.osp) | A colored, keyboard-driven HTTP **client** for the server. Its `Model` effect owns the client-side view state (cached list, cursor, flash, add-counter); every keystroke mutates it by `perform`ing. [`client/test/`](client/test) exercises the client with mock handlers and `@osprey/prop`, and [`proofs/TuiAndGraphics.lean`](../../../../proofs/TuiAndGraphics.lean) proves `clamp` bounds in Lean 4. |
+| [`tui.osp`](client/tui.osp) & [`board.osp`](client/board.osp) | A colored, keyboard-driven HTTP **client** for the server. Its `Model` effect owns the client-side view state (cached list, cursor, flash, add-counter); every keystroke mutates it by `perform`ing. [`client/test/`](client/test) exercises the client with mock handlers and `@osprey/prop`. |
 
 A self-contained, deterministic version (server + scripted client in one
 process, exercised by CI) lives at

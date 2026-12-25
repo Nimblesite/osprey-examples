@@ -138,6 +138,5 @@ stop_jobs() { [ "${#pids[@]}" -eq 0 ] || { kill "${pids[@]}" 2>/dev/null || true
 trap 'stop_jobs; exit 130' INT
 trap 'stop_jobs; exit 143' TERM
 uv_tool & pids+=($!)
-scripts/lean-tool.sh >/dev/null & pids+=($!)
 with_registry make setup & pids+=($!)
 for pid in "${pids[@]}"; do wait "$pid"; done

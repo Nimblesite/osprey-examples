@@ -2,7 +2,6 @@
 // `Rounding::nearest` carry `@osprey/bounded` ranges, so the compiler refuses a
 // call until the argument is proved inside them: each function here narrows
 // first, and answers -1 for a value outside the range or a failed remainder.
-// Shared by this suite and the Lean conformance oracle (`proofs/oracle`).
 
 namespace shop;
 

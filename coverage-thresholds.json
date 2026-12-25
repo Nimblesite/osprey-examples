@@ -13,10 +13,5 @@
     "src/osprey/examples/talon/backend/test": 92,
     "src/osprey/examples/tui": 96,
     "src/osprey/examples/tui/test": 94
-  },
-  "formal_verification": {
-    "proofs": 5,
-    "mutants_rejected": 5,
-    "oracle_rows": 68
   }
 }

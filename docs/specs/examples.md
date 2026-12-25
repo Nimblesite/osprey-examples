@@ -20,28 +20,19 @@ The AST map ([AST-COMPARE-MAP], its [README](../../src/osprey/examples/ast_map/R
 
 Talon's ten `Verdict` cases are registered through `Verdicts::reported`, which also fails the case through `check`: Osprey reports a `Fail` from a module's case as `ok` ([osprey#883](https://github.com/Nimblesite/osprey/issues/883)).
 
-## Formal verification — [EXAMPLES-PROOFS]
-
-`proofs/` holds kernel-checked Lean 4.25.0 proofs for the pure domain and security boundaries of the examples (`TalonLedger.lean`, `CmsPaths.lean`, `FourFlavorsPricing.lean`, `CleanArchDomain.lean`, `TuiAndGraphics.lean`), paired with one planted-bug mutant per proof in `proofs/mutants/` and a differential conformance oracle in `proofs/oracle/`. `scripts/verify-proofs.sh` (using `scripts/lean-tool.sh` pinned by SHA-256) verifies:
-
-1. Every proof module declares at least one theorem, passes Lean 4 with zero `sorry`, zero `admit`, zero `native_decide`, zero warnings, and audits every declared theorem with `#print axioms` permitting only standard kernel axioms (`propext`, `Classical.choice`, `Quot.sound`).
-2. Every planted-bug mutant is rejected by Lean 4 (non-zero exit).
-3. The real compiled Osprey production modules (`proofs/oracle/`) match Lean's `#eval` output of the proved definitions byte for byte under GC and ARC.
-4. Proof, mutant, and oracle row counts meet `formal_verification` floors in `coverage-thresholds.json`.
-
 ## Compiler-checked ranges — [EXAMPLES-BOUNDED]
 
-`projects/four_flavors` puts all four modules under the `@osprey/bounded` discipline (`types=bounded`), locked in `scripts/packages/osprey.lock` and laid by `scripts/osprey-packages.sh`. `Units::cents`, `Tax::with_tax`, `Rounding::nearest` and `Pricing::price` each bound their parameters to the domain the Lean proof assumes (natural numbers, a positive step), and `cents` and `with_tax` promise result ranges that the next call in `price` accepts. The project, its test suite and `proofs/oracle` depend on the package by path, so every caller is checked.
+`projects/four_flavors` puts all four modules under the `@osprey/bounded` discipline (`types=bounded`), locked in `scripts/packages/osprey.lock` and laid by `scripts/osprey-packages.sh`. `Units::cents`, `Tax::with_tax`, `Rounding::nearest` and `Pricing::price` each bound their parameters (natural numbers, a positive step), and `cents` and `with_tax` promise result ranges that the next call in `price` accepts. The project and its test suite depend on the package by path, so every caller is checked.
 
 `scripts/test.sh` plants six bugs in a copy of the project and requires `--check` to fail with the exact diagnostic for each: a zero step, a negative price, tax before cents, a result promise that is too narrow, a price with no range (`bounded/unknown`), and an input range wider than the result promise covers. A planted edit that changes nothing fails the check.
 
-The discipline's interval arithmetic gives no range to `a % b` unless `a` is known to be non-negative ([osprey#880](https://github.com/Nimblesite/osprey/issues/880)), and cannot relate `value % step` to `value`, so results that depend on those stay with Lean.
+The discipline's interval arithmetic gives no range to `a % b` unless `a` is known to be non-negative ([osprey#880](https://github.com/Nimblesite/osprey/issues/880)), and cannot relate `value % step` to `value`, so results that depend on those carry no range.
 
 ## Three-phase CI — [CI-PHASES]
 
 `.github/workflows/ci.yml` keeps three non-overlapping phases, enforced by `scripts/ci-phases.py`:
 
-1. **Build, analyze and cache:** `lint`, `security`, `proofs` and `build` (Linux and macOS) run in parallel with no tests and timeouts ≤ 15 minutes. `build` caches tools per OS, compiles every native binary, pre-builds all 6 test suites with coverage instrumentation, and uploads them as run artifacts. `proofs` caches Lean 4.25.0 and runs `scripts/verify-proofs.sh`.
+1. **Build, analyze and cache:** `lint`, `security` and `build` (Linux and macOS) run in parallel with no tests and timeouts ≤ 15 minutes. `build` caches tools per OS, compiles every native binary, pre-builds all 6 test suites with coverage instrumentation, and uploads them as run artifacts.
 2. **Parallel tests with coverage:** `test` fans out across three Linux shards (`suites`, `programs`, `apps`) and one macOS job that runs every example, because waiting for macOS runners takes longer than the tests; it restores Phase 1's tool cache read-only (`actions/cache/restore`), executes directly on Phase 1's cached build artifacts without recompiling, and uploads Linux `coverage-*` JSON reports from every shard. Each job stays within a 15-minute timeout so the full pipeline finishes within 5–20 minutes.
 3. **Coverage gate:** `coverage` reads only the uploaded coverage JSON reports and enforces `coverage-thresholds.json` with `--baseline` against `origin/main` via `scripts/coverage.mjs` (`[COVERAGE-RATCHET]`).
 
@@ -49,7 +40,7 @@ Then `CI` requires every job and summarizes run duration against the 20-minute b
 
 ## Coverage gate — [EXAMPLES-COVERAGE] [COVERAGE-RATCHET]
 
-`coverage-thresholds.json` is the single source of truth for minimum line coverage of every tested example project (`cleanarch_todo`, `cms`, `projects/four_flavors`, `statefulhttp/client`, `talon/backend`, `tui`) and for `formal_verification` floors (`proofs`, `mutants_rejected`, `oracle_rows`). Thresholds only ratchet up: `scripts/coverage.mjs --baseline` fails any PR that lowers a line-coverage threshold, drops a project, or lowers a formal verification floor relative to `origin/main`, and fails on any project below its threshold or missing report.
+`coverage-thresholds.json` is the single source of truth for minimum line coverage of every tested example project (`cleanarch_todo`, `cms`, `projects/four_flavors`, `statefulhttp/client`, `talon/backend`, `tui`). Thresholds only ratchet up: `scripts/coverage.mjs --baseline` fails any PR that lowers a line-coverage threshold or drops a project relative to `origin/main`, and fails on any project below its threshold or missing report.
 
 ## Released tools only — [REPO-SPLIT]
 

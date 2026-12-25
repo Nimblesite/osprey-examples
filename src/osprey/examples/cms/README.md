@@ -21,5 +21,5 @@ open http://127.0.0.1:4321/
 | [`src/`](src) | The server: path safety, git, the tree, chunked uploads and the routes |
 | [`editor/`](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/cms/editor) | The Osprey Native back-office editor, built for the browser host |
 | [`site/`](site) | The sample Eleventy site the tests hand over |
-| [`test/`](test) | `@osprey/prop` property tests for `[CMS-PATH-SAFE]` and `[CMS-KINDS]`, paired with [`proofs/CmsPaths.lean`](../../../../proofs/CmsPaths.lean) |
+| [`test/`](test) | `@osprey/prop` property tests for `[CMS-PATH-SAFE]` and `[CMS-KINDS]` |
 | [`tests/`](tests) | The API suite (`make test ONLY=cms`) and the Chromium journeys run in Osprey Native's CI |
