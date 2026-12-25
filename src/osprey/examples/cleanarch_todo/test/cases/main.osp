@@ -14,6 +14,7 @@ test("GetTodos orders by title and nests items", ListsCases::getTodosOrdersByTit
 test("purge clears everything and answers the count", ListsCases::purgeClearsEverythingCase)
 test("create item answers the id and validates the title", ItemsCases::createItemCase)
 test("completion publishes the domain event exactly once per flip", ItemsCases::completionEventCase)
+test("an item update saves the new title and names it in the event", ItemsCases::renameItemCase)
 test("update detail moves lists and sets priority and note", ItemsCases::detailCase)
 test("missing items answer the typed NotFound fault", ItemsCases::missingItemCase)
 test("delete item removes the row", ItemsCases::deleteItemCase)

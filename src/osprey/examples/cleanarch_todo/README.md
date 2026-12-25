@@ -32,7 +32,9 @@ osprey test src/osprey/examples/cleanarch_todo/test --memory=gc
 osprey test src/osprey/examples/cleanarch_todo/test --memory=arc
 ```
 
-Expected from each: `# tests=109 passed=109 failed=0 skipped=0` (106 end-to-end use-case tests plus 3 `@osprey/prop` property suites with planted-bug checks).
+Expected from each: `# tests=110 passed=110 failed=0 skipped=0` (107 end-to-end use-case tests plus 3 `@osprey/prop` property suites with planted-bug checks).
+
+`make test ONLY=cleanarch_todo` also starts the compiled server under each memory backend and drives one session over every route ([test-cleanarch.mjs](../../../../scripts/test-cleanarch.mjs)): each status, header and body, and every line the server logs.
 
 Run the 22 executable doc examples and Lean 4 domain proofs ([CleanArchDomain.lean](../../../../proofs/CleanArchDomain.lean)):
 

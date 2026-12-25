@@ -38,6 +38,18 @@ module ItemsCases {
         })
     }
 
+    /// UpdateTodoItem saves the title it validated, with the done flag, and the
+    /// event for a flip carries the new title; a rename alone raises nothing.
+    export fn renameItemCase() = {
+        let seeds = TodoHarness::seeded(authzTwoLists(), [TodoHarness::seedItem(1, 1, "Milk", false)])
+        let renamed = TodoHarness::rowsAfter(TodoHarness::admin(), 0, seeds, editItem(1, "Oat milk", false))
+        expect(renamed.items, [TodoHarness::seedItem(1, 1, "Oat milk", false)])
+        expect(renamed.events, [])
+        let finished = TodoHarness::rowsAfter(TodoHarness::admin(), 0, seeds, editItem(1, "Oat milk", true))
+        expect(finished.items, [TodoHarness::seedItem(1, 1, "Oat milk", true)])
+        expect(finished.events, [TodoItemCompleted { itemId: 1, listId: 1, title: "Oat milk" }])
+    }
+
     /// UpdateTodoItemDetail moves lists, sets the priority and the note.
     export fn detailCase() = {
         let after = TodoHarness::rowsAfter(TodoHarness::admin(), 0, TodoHarness::seeded(authzTwoLists(), [TodoHarness::seedItem(1, 1, "Milk", false)]), itemDetail(1, 2, 3, "switch banks"))

@@ -20,14 +20,16 @@ module TodoItems {
         CreatedId { value: fresh.id }
     }
 
-    /// Completing an item raises TodoItemCompletedEvent, exactly once per flip.
+    /// UpdateTodoItemCommand: title and done. Completing an item raises
+    /// TodoItemCompletedEvent, exactly once per flip, for the item as renamed.
     export fn update(edit) = {
         let item = found(edit.id)
+        let edited = item { title: edit.title, done: edit.done }
         match edit.done && !item.done {
-            true => perform Events.publish(TodoDomain::completed(item))
+            true => perform Events.publish(TodoDomain::completed(edited))
             false => {}
         }
-        perform Store.saveItem(item { done: edit.done })
+        perform Store.saveItem(edited)
         Updated
     }
 

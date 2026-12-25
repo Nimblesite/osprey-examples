@@ -17,7 +17,7 @@
 <table>
   <tr>
     <td width="25%" valign="top"><b>🏆 Worth reading</b><br>No smoke tests or near-duplicates. Every README opens with the lesson.</td>
-    <td width="25%" valign="top"><b>🧪 Checked</b><br>Builds, goldens, 6 test suites (149 tests, 29 doctests) and live HTTP journeys on Linux and macOS.</td>
+    <td width="25%" valign="top"><b>🧪 Checked</b><br>Builds, goldens, 6 test suites (150 tests, 29 doctests) and live HTTP journeys on Linux and macOS.</td>
     <td width="25%" valign="top"><b>🛡️ Verified</b><br><code>@osprey/prop</code> laws &amp; model checks, 5 Lean 4 proofs, 5 rejected mutants and a 68-row conformance oracle.</td>
     <td width="25%" valign="top"><b>🐤 Canaries</b><br>Osprey's CI runs <code>scripts/test.sh</code> against its own compiler before every merge.</td>
   </tr>
@@ -28,7 +28,7 @@
 <table>
   <tr><th>Example</th><th>What it shows</th><th>Checks &amp; verification</th></tr>
   <tr><td><a href="src/osprey/examples/ast_map">AST map</a></td><td>Osprey's AST beside Python's, TypeScript's, C#'s and Rust's, generated from each compiler by an Osprey program</td><td>0 unfiled nodes &amp; live compiler probes (GC, ARC)</td></tr>
-  <tr><td><a href="src/osprey/examples/cleanarch_todo">Clean Architecture to-do</a></td><td>Effects and handlers replace MediatR's pipeline: retry and multi-principal what-if replay</td><td>109 tests (<code>@osprey/prop</code>), 22 doctests, <a href="proofs/CleanArchDomain.lean">Lean 4 proof</a></td></tr>
+  <tr><td><a href="src/osprey/examples/cleanarch_todo">Clean Architecture to-do</a></td><td>Effects and handlers replace MediatR's pipeline: retry and multi-principal what-if replay</td><td>110 tests (<code>@osprey/prop</code>), 22 doctests, live HTTP journey over every route, <a href="proofs/CleanArchDomain.lean">Lean 4 proof</a></td></tr>
   <tr><td><a href="src/osprey/examples/cms">Git CMS</a></td><td>A CMS whose only database is a git repository, in TypeScript-flavor Osprey on <code>@osprey/express</code></td><td>2,634-assertion HTTP API journey, <code>@osprey/prop</code> security suite, <a href="proofs/CmsPaths.lean">Lean 4 proof</a></td></tr>
   <tr><td><a href="src/osprey/examples/talon/backend">Talon Bank server</a></td><td>A SQLite ledger behind effect handlers, with auditing and metrics, answering a JSON API (<a href="https://github.com/Nimblesite/osprey-native">app in Osprey Native</a>)</td><td>18 tests (ledger conservation model check), 7 doctests, golden, live HTTP journey over every route, <a href="proofs/TalonLedger.lean">Lean 4 proof</a></td></tr>
   <tr><td><a href="src/osprey/examples/handlers">Effect handlers</a></td><td>Callable handlers, control operations and return clauses beside Koka, OCaml, Eff and Effekt</td><td>Byte-exact goldens across both flavors (GC, ARC, ownership)</td></tr>

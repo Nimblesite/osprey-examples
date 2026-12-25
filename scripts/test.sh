@@ -153,6 +153,10 @@ run_doctests() {
         { echo "expected $want passing doctests, got $((ran - theirs)) ($ran run, $theirs of them in ${package:-no package})"; return 1; }
 }
 
+cleanarch_journey() {
+    CLEANARCH_BIN_GC="$(bin_of cleanarch_todo gc)" CLEANARCH_BIN_ARC="$(bin_of cleanarch_todo arc)" node "$here/scripts/test-cleanarch.mjs"
+}
+
 cleanarch_todo() {
     for m in gc arc; do
         if [ "$mode" != run ]; then
@@ -160,11 +164,12 @@ cleanarch_todo() {
             check "cleanarch_todo suite builds [$m]" prebuild_suite "$examples/cleanarch_todo/test" "$m"
         fi
         if [ "$mode" != build ]; then
-            check "cleanarch_todo suite [$m]" run_suite "$examples/cleanarch_todo/test" "$m" cleanarch_todo 109
+            check "cleanarch_todo suite [$m]" run_suite "$examples/cleanarch_todo/test" "$m" cleanarch_todo 110
         fi
     done
     if [ "$mode" != build ]; then
         check "cleanarch_todo doctests" run_doctests "$examples/cleanarch_todo" 22
+        check "cleanarch_todo HTTP E2E [gc, arc]" cleanarch_journey
     fi
 }
 
