@@ -89,6 +89,10 @@ module Json : JsonApi
     // The one canonical error body shape, so every 4xx path is identical.
     error why = obj (strField "error" why)
 
+    // The count in `answer`, or -1 when the document has no such array.
+    rowsIn : Result<int, string> -> int
+    rowsIn answer = answer ?: -1
+
     // A parsed JSON array of at most `limit` rows, every one accepted by `rows`.
     // The bounds check lives here so no boundary reads a document unbounded.
     validArray source limit rows = match startsWith (trimStart source) "["
@@ -96,7 +100,7 @@ module Json : JsonApi
         true => match jsonParse source
             Error _ => false
             Success doc =>
-                count = jsonLength doc ""
+                count = rowsIn (jsonLength doc "")
                 valid = count <= limit && rows doc 0 count
                 _freed = jsonFree doc ?: 0
                 valid
