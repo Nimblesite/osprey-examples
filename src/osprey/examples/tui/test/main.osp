@@ -102,6 +102,21 @@ module TuiTests {
         expect(Browser::contentsPath("osprey", "src"), "/repos/MelbourneDeveloper/osprey/contents/src")
     }
 
+    /// A terminal that refuses raw mode is reported after the last frame, once per
+    /// refusal and in order; one that obeys adds nothing.
+    export fn refusedRawModeCase() = {
+        let obeyed = Success { value: {} }
+        let refusal = fn(message) => Error { message: message }
+        let entered = TerminalUi::told("", refusal("not a terminal"))
+        let left = TerminalUi::told(TerminalUi::told(entered, obeyed), refusal("no saved mode"))
+        let shown = fn(refused) => TerminalUi::runScripted([], fn() => TerminalUi::report(refused)).text
+        let first = "  Terminal mode not changed: not a terminal\n"
+        expect(TerminalUi::told("", obeyed), "")
+        expect(shown(""), "")
+        expect(shown(entered), "\e[33m" + first + "\e[0m")
+        expect(shown(left), "\e[33m" + first + "  Terminal mode not changed: no saved mode\n\e[0m")
+    }
+
     export fn cursorAndViewportPropertiesCase() = {
         let cfg = PropAssert::config(150, 42)
         let pairGen = Gen::flatMap(Gen::intIn(1, 200), fn(n) =>
@@ -130,6 +145,7 @@ test("full interactive navigation journey across repos, dirs, files and errors",
 test("stray keys keep the cursor and missing repository fields show as ?", TuiTests::strayKeysAndMissingFieldsCase)
 test("network, JSON, directory and readKey failure paths recover cleanly", TuiTests::errorPathsJourneyCase)
 test("loader frames, viewport scrolling and contents paths", TuiTests::loaderAndViewportCase)
+test("a refused raw mode is reported after the last frame", TuiTests::refusedRawModeCase)
 test("property laws: cursor bounds, 22-row viewport visibility, wave bounds and planted bug", TuiTests::cursorAndViewportPropertiesCase)
 test("loader wave: 36 cells, one head at wavePos, exact shades and colours", RenderTests::loaderWaveCase)
 test("loader comet: exact spinner glyphs, colours and trailing dots for six frames", RenderTests::loaderCometCase)

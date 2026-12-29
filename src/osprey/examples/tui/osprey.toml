@@ -1,6 +1,6 @@
 [project]
 name = "api-browser"
-source_roots = ["api_browser.osp", "browser.osp", "shared"]
+source_roots = ["api_browser.osp", "browser.osp", "live.osp", "shared"]
 entry = "api_browser.osp"
 
 [lints]

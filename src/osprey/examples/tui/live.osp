@@ -1,0 +1,20 @@
+namespace live_terminal;
+
+import terminal::{Console, Terminal, TerminalUi}
+
+/// The real terminal, shared by the API browser and the task board.
+module LiveTerminal {
+    /// Run `work` on this terminal, then say what the terminal refused.
+    export fn run(work) = {
+        mut refused = ""
+        handle Terminal {
+            readKey => termReadKey()
+            raw on => { refused = TerminalUi::told(refused, termRawMode(on)) }
+        }
+        handle Console {
+            print line => print(line)
+        }
+        work()
+        TerminalUi::report(refused)
+    }
+}

@@ -13,7 +13,8 @@
 
 namespace task_board;
 
-import terminal::{Console, Terminal}
+import live_terminal::LiveTerminal
+import terminal::{Terminal}
 
 fn diagFile() = "/tmp/osprey_tui.log"
 fn baseUrl() = "http://127.0.0.1:8080"
@@ -85,14 +86,9 @@ fn main() = {
         push t   => httpPush(t)
     }
     perform Diag.log("=== osprey tui session — server ${baseUrl()} ===")
-    handle Terminal {
-        readKey => termReadKey()
-        raw on => termRawMode(on)
-    }
-    handle Console {
-        print line => print(line)
-    }
-    perform Terminal.raw(1)
-    perform Model.setItems(perform Net.fetch())
-    TaskBoard::loop()
+    LiveTerminal::run(fn() => {
+        perform Terminal.raw(1)
+        perform Model.setItems(perform Net.fetch())
+        TaskBoard::loop()
+    })
 }
