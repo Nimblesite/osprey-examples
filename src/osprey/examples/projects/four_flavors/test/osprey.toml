@@ -1,6 +1,6 @@
 [project]
 name = "four-flavors-tests"
-source_roots = [".", "../src/units.osp", "../src/rounding.ospml", "../src/tax.py", "../src/pricing.ts", "../../../../packages/prop/src", "../../../../../../scripts/prop_assert.osp"]
+source_roots = [".", "../src/units.osp", "../src/rounding.ospml", "../src/tax.py", "../src/pricing.ts", "../../../../packages/prop/src", "../../../../../../scripts/prop_assert/prop_assert.osp"]
 typescript_sources = ["../src/pricing.ts"]
 python_sources = ["../src/tax.py"]
 default_namespace = "shop"

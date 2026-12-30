@@ -4,7 +4,7 @@
 // test.sh rejects a suite that stops partway.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -206,7 +206,7 @@ test("graphics scenes build whether Osprey compiles and links in one step or two
         encoding: "utf8",
       });
       assert.equal(result.status, 0, `cache "${cache}": ${result.stdout}`);
-      assert.match(result.stdout, /^6 checks, 0 failed$/m);
+      assert.match(result.stdout, /^8 checks, 0 failed$/m);
     }
   });
 });
@@ -242,6 +242,70 @@ test("test.sh fails a suite or doctest run that stops partway with exit 0 [EXAMP
     assert.doesNotMatch(talon(73).stdout, /FAIL talon backend doctests/);
     assert.match(talon(72).stdout, /expected 7 passing doctests, got 6 \(72 run, 66 of them in \S+packages\/prop\)/);
   });
+});
+
+/** A git repository holding `files`, checked by check-sources.sh. */
+function checkSources(dir, files) {
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    writeFileSync(path.join(dir, name), text);
+  }
+  spawnSync("git", ["init", "-q", dir]);
+  const result = spawnSync(path.join(here, "check-sources.sh"), { env: { ...process.env, OSPREY: osprey, CHECK_SOURCES_ROOT: dir }, encoding: "utf8" });
+  return { status: result.status, output: result.stdout + result.stderr };
+}
+
+const manifest = (roots) => `[project]\nname = "demo"\nsource_roots = [${roots.map((root) => JSON.stringify(root)).join(", ")}]\ndefault_namespace = "demo"\n\n[lints]\nredundant-annotation = "deny"\n`;
+const LIBRARY = "namespace lib;\nmodule Lib { export fn one() = 1 }\n";
+const HELPER = "namespace helper;\nimport lib::Lib\nmodule Helper { export fn two() = satAdd(Lib::one(), 1) }\n";
+const SUITE = "namespace demo;\nimport helper::Helper\ntest(\"two\", fn() => expect(Helper::two(), 2))\n";
+/** A suite that compiles `shared/helper.osp` with the library that helper needs. */
+const USER = { "lib/lib.osp": LIBRARY, "shared/helper.osp": HELPER, "app/main.osp": SUITE, "app/osprey.toml": manifest([".", "../lib", "../shared"]) };
+
+test("check-sources.sh fails a source that only compiles inside somebody else's project [EXAMPLES-SOURCES]", () => {
+  const owned = { ...USER, "shared/osprey.toml": manifest([".", "../lib"]) };
+  for (const [name, files, expected] of [
+    ["every source in a project that compiles it", owned, null],
+    ["a shared file with no project", USER, /shared\/helper\.osp does not compile:[\s\S]*unknown import target `lib::Lib`/],
+    ["a file its nearest project leaves out", { ...owned, "shared/osprey.toml": manifest(["other.osp", "../lib"]), "shared/other.osp": "namespace other;\nmodule Other { export fn f() = 1 }\n" }, /shared\/helper\.osp is never compiled by its project, shared\/osprey\.toml/],
+    ["a project with an error", { ...owned, "app/main.osp": `${SUITE}fn broken() = nosuch\n` }, /app does not compile:[\s\S]*nosuch/],
+    ["a missing package", { ...owned, "app/osprey.toml": manifest([".", "../lib", "../shared", "../gone"]) }, /app does not compile:[\s\S]*`\.\.\/gone` in osprey\.toml does not exist/],
+    ["a project without the annotation lint", { ...owned, "app/osprey.toml": manifest([".", "../lib", "../shared"]).replace(/\n\[lints\][\s\S]*/, "") }, /app\/osprey\.toml must deny redundant-annotation/],
+    ["no source at all", { "README.md": "# Empty\n" }, /found no Osprey source/],
+  ]) withTempDir("sources-", (dir) => {
+    const { status, output } = checkSources(dir, files);
+    assert.equal(status, expected ? 1 : 0, `${name}: ${output}`);
+    assert.match(output, expected ?? /3 sources and 2 projects checked, 0 failed/, name);
+  });
+});
+
+test("osprey runs no test of a project that has an error [EXAMPLES-SOURCES]", () => {
+  for (const [name, files, passes] of [
+    ["clean", {}, true],
+    ["an error in the suite", { "app/main.osp": `${SUITE}fn broken() = nosuch\n` }, false],
+    ["an error in a shared file", { "shared/helper.osp": `${HELPER}fn broken() = nosuch\n` }, false],
+    ["an error in a file the suite never uses", { "app/stray.osp": "namespace demo;\nimport nowhere::Thing\nmodule Stray { export fn f() = Thing::g() }\n" }, false],
+    ["a missing source root", { "app/osprey.toml": manifest([".", "../lib", "../shared", "../gone"]) }, false],
+  ]) withTempDir("broken-", (dir) => {
+    checkSources(dir, { ...USER, ...files });
+    const result = spawnSync(osprey, ["test", "."], { cwd: path.join(dir, "app"), env: { ...process.env, OSPREY_TEST_CACHE_DIR: path.join(dir, "cache") }, encoding: "utf8" });
+    assert.equal(result.status === 0, passes, `${name}: ${result.stdout}${result.stderr}`);
+    assert.equal(/^(not )?ok /m.test(result.stdout), passes, `${name}: ${result.stdout}`);
+  });
+});
+
+test("http-journey.mjs prints a free port when its folder is reached through a link [EXAMPLES-SUITE]", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "osprey-link-"));
+  try {
+    symlinkSync(here, path.join(dir, "scripts"));
+    for (const folder of [here, path.join(dir, "scripts")]) {
+      const port = execFileSync("node", [path.join(folder, "http-journey.mjs")], { encoding: "utf8" });
+      assert.match(port, /^\d+\n$/, `no port printed from ${folder}`);
+      assert.ok(Number(port) > 0 && Number(port) < 65536, port);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("make setup works outside a git repository (release source tarball)", () => {

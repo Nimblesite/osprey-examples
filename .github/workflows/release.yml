@@ -1,10 +1,22 @@
 # A tag vX.Y.Z on a main commit whose CI passed (directly or via its squash-merged PR) becomes a GitHub
 # release: the tagged source and generated notes. No build output is attached [REPO-NO-ARTIFACTS].
+# Pushing the tag starts it. So does starting it by hand on main with a new tag, for a machine that may not push tags: it
+# refuses a tag that exists, runs the same checks, tags main's commit and goes on ([RELEASE-DISPATCH]). A release that
+# failed after its tag was there: start it by hand with that tag as its ref.
 name: Release
 
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The new tag, such as v1.2.3, for the commit this run starts on
+        required: true
+        type: string
+
+concurrency:
+  group: release
 
 permissions:
   contents: read
@@ -18,33 +30,44 @@ jobs:
       contents: write
       actions: read
       pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+      COMMIT: ${{ github.sha }}
     steps:
-      - name: Tag is on main and CI passed
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: A manual start names a new tag
+        if: github.ref_type == 'branch'
         run: |
           set -euo pipefail
-          cmp=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" -q .status)
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" -q '.[].ref')
+          if grep -qxF "refs/tags/$TAG" <<< "$tags"; then echo "::error::$TAG exists already"; exit 1; fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$TAG' is not a version such as v1.2.3"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Start the release on main, not on $GITHUB_REF"; exit 1; }
+      - name: The commit is on main and CI passed
+        run: |
+          set -euo pipefail
+          cmp=$(gh api "repos/$GITHUB_REPOSITORY/compare/$COMMIT...main" -q .status)
           case "$cmp" in
             identical|ahead) ;;
-            *) echo "::error::$GITHUB_SHA is not on main (compare status: $cmp)"; exit 1 ;;
+            *) echo "::error::$COMMIT is not on main (compare status: $cmp)"; exit 1 ;;
           esac
           ci_ok() {
             [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$1&status=completed" -q '[.workflow_runs[].conclusion] | index("success")')" != null ]
           }
-          if ci_ok "$GITHUB_SHA"; then
-            echo "CI passed directly on $GITHUB_SHA"
+          if ci_ok "$COMMIT"; then
+            echo "CI passed directly on $COMMIT"
             exit 0
           fi
-          pr_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-            -q ".[] | select(.merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\" and .base.ref == \"main\") | .head.sha" | head -n 1)
+          pr_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/pulls" \
+            -q ".[] | select(.merged_at != null and .merge_commit_sha == \"$COMMIT\" and .base.ref == \"main\") | .head.sha" | head -n 1)
           if [ -n "$pr_head" ] && ci_ok "$pr_head"; then
-            echo "CI passed on squash-merged PR head $pr_head for $GITHUB_SHA"
+            echo "CI passed on squash-merged PR head $pr_head for $COMMIT"
             exit 0
           fi
-          echo "::error::CI has not passed on $GITHUB_SHA or its merged PR head"
+          echo "::error::CI has not passed on $COMMIT or its merged PR head"
           exit 1
+      - name: Tag it
+        if: github.ref_type == 'branch'
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$COMMIT"
       - name: Create it
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

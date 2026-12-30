@@ -1,0 +1,44 @@
+// The property helpers every example suite leans on (../prop_assert.osp): a law that holds passes over its
+// whole range, a planted bug is caught, and the settings are the deterministic ones. ../refused holds the
+// other half: the cases these helpers must fail.
+
+namespace prop_assert_tests;
+
+import prop::{Gen, Prop}
+import prop_assert::PropAssert
+
+module PropAssertTests {
+    fn cfg() = PropAssert::config(200, 7)
+    fn show(n) = "${n}"
+
+    /// The trials and seed asked for, and no wall-clock budget that could cut a run short on a slow machine.
+    export fn configCase() = {
+        let made = PropAssert::config(12, 34)
+        expect(made.trials, 12)
+        expect(made.seed, 34)
+        expect(made.budgetMs, 0)
+        expect(made.streamBytes, 128)
+        expect(made.shrinkBudget, 250)
+    }
+
+    export fn holdsCase() = {
+        PropAssert::holds("adding zero changes nothing", cfg(), Gen::intIn(-50, 50), show, fn(n) => satAdd(n, 0) == n)
+        PropAssert::holdsInt("both ends are in range", cfg(), -3, 9, fn(n) => n >= -3 && n <= 9)
+        PropAssert::holdsInt("a range of one value", cfg(), 5, 5, fn(n) => n == 5)
+    }
+
+    export fn falsifiesCase() = {
+        PropAssert::falsifies("not every number is small", cfg(), Gen::intIn(0, 100), show, fn(n) => n < 10)
+        PropAssert::falsifies("a law that never holds", cfg(), Gen::intIn(0, 0), show, fn(n) => n > 0)
+    }
+
+    export fn hasAllCase() = {
+        PropAssert::hasAll("the quick brown fox", ["the", "quick brown", "fox"])
+        PropAssert::hasAll("anything", [])
+    }
+}
+
+test("config keeps the trials and seed and sets no time budget", PropAssertTests::configCase)
+test("a law that holds passes, at both ends of its range", PropAssertTests::holdsCase)
+test("a planted bug is caught", PropAssertTests::falsifiesCase)
+test("every listed text is found", PropAssertTests::hasAllCase)

@@ -1,0 +1,8 @@
+[project]
+name = "graphics-tests"
+source_roots = [".", "../base/math.osp", "../../../packages/prop/src", "../../../../../scripts/prop_assert/prop_assert.osp"]
+default_namespace = "graphics"
+entry = "main.osp"
+
+[lints]
+redundant-annotation = "deny"

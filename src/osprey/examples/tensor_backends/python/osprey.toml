@@ -1,0 +1,8 @@
+[project]
+name = "python-tensor-model"
+source_roots = ["."]
+python_sources = ["backends.py", "cpu.py", "gpu.py", "model.py"]
+default_namespace = "tensors"
+
+[lints]
+redundant-annotation = "deny"

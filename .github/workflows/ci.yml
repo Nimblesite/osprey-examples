@@ -138,7 +138,7 @@ jobs:
           scripts/osprey-packages.sh
           osprey=$(scripts/osprey-compiler.sh)
           case "$SHARD" in
-            suites) examples=(cleanarch_todo talon tui) ;;
+            suites) examples=(cleanarch_todo prop_assert talon tui) ;;
             programs) examples=(ast_map graphics handlers profiling projects tensor_backends) ;;
             apps) examples=(cms statefulhttp) ;;
             all) examples=() ;;

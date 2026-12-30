@@ -1,0 +1,7 @@
+[project]
+name = "graphics-base"
+source_roots = ["."]
+default_namespace = "graphics"
+
+[lints]
+redundant-annotation = "deny"

@@ -1,0 +1,25 @@
+// Every case here must FAIL: scripts/test.sh requires exactly five failures and no pass. A helper that let one
+// through would make every property in the example suites meaningless.
+
+namespace prop_assert_refused;
+
+import prop::{Gen, Prop}
+import prop_assert::PropAssert
+
+module Refused {
+    fn cfg() = PropAssert::config(200, 7)
+    fn show(n) = "${n}"
+
+    export fn falseLawCase() = PropAssert::holds("every number is small", cfg(), Gen::intIn(0, 100), show, fn(n) => n < 10)
+    export fn falseIntLawCase() = PropAssert::holdsInt("every number is small", cfg(), 0, 100, fn(n) => n < 10)
+    export fn missedBugCase() = PropAssert::falsifies("no bug to catch", cfg(), Gen::intIn(0, 100), show, fn(n) => n >= 0)
+    export fn vacuousCase() = PropAssert::holds("no input is ever tried", cfg(),
+        Gen::suchThat(Gen::intIn(0, 100), fn(n) => n > 100, 3), show, fn(n) => n > 100)
+    export fn missingTextCase() = PropAssert::hasAll("the quick brown fox", ["quick", "slow"])
+}
+
+test("a false law fails", Refused::falseLawCase)
+test("a false law over integers fails", Refused::falseIntLawCase)
+test("a planted bug nobody catches fails", Refused::missedBugCase)
+test("a law with no input fails", Refused::vacuousCase)
+test("a missing text fails", Refused::missingTextCase)
