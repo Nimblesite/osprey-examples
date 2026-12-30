@@ -97,7 +97,7 @@ fn map_path(path: &syn::Path) -> Ty {
 }
 
 fn generics(g: &syn::Generics) -> Vec<(String, Option<Ty>)> {
-    g.params.iter().filter_map(|p| if let GenericParam::Type(t) = p { Some((t.ident.to_string(), t.default.as_ref().map(map_ty))) } else { None }).collect()
+    g.params.iter().filter_map(|p| if let GenericParam::Type(t) = p { Some((t.ident.to_string(), t.default.as_ref().map(|(_, ty)| map_ty(ty)))) } else { None }).collect()
 }
 
 fn is_noise(ty: &Type) -> bool {
@@ -134,7 +134,7 @@ fn decl_of(item: &Item, dropped: &mut BTreeMap<String, Vec<String>>) -> Option<(
 
 fn custom_debug(items: &[Item]) -> BTreeSet<String> {
     items.iter().filter_map(|i| match i {
-        Item::Impl(imp) if imp.trait_.as_ref().is_some_and(|(_, p, _)| p.segments.last().is_some_and(|s| s.ident == "Debug")) => last_ident(&imp.self_ty),
+        Item::Impl(imp) if imp.trait_.as_ref().is_some_and(|(p, _)| p.segments.last().is_some_and(|s| s.ident == "Debug")) => last_ident(&imp.self_ty),
         _ => None,
     }).collect()
 }
