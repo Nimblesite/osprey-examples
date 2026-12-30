@@ -1,0 +1,7 @@
+[project]
+name = "prop-assert"
+source_roots = ["prop_assert.osp", "../../src/osprey/packages/prop/src"]
+default_namespace = "prop_assert"
+
+[lints]
+redundant-annotation = "deny"

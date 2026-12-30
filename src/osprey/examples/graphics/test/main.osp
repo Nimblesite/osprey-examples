@@ -1,0 +1,52 @@
+// The scenes' fixed-point maths (../base/math.osp) at the angles no running scene reaches: below zero, past
+// a full turn and on each quarter. The expected values are worked out by hand from a full turn of 4096 and
+// the parabola u * (2048 - u) / 256.
+
+namespace graphics;
+
+import prop::Gen
+import prop_assert::PropAssert
+
+module SceneMathTests {
+    fn turned(a) = try SceneMath::wrapTurn(a) ?: -99999
+    fn sine(a) = try SceneMath::fsin(a) ?: -99999
+    fn at(motion, t) = try SceneMath::sample(motion, t) ?: -99999
+
+    export fn wrapCase() = expect(
+        mapList([-5000, -4097, -4096, -2048, -1, 0, 1, 4095, 4096, 9999], turned),
+        [3192, 4095, 0, 2048, 4095, 0, 1, 4095, 0, 1807])
+
+    export fn sineCase() = expect(
+        mapList([-1024, -512, -1, 0, 512, 1024, 1536, 2048, 2560, 3072, 4095, 4096, 5120], sine),
+        [-4096, -3072, -7, 0, 3072, 4096, 3072, 0, -3072, -4096, -7, 0, 4096])
+
+    export fn lawsCase() = {
+        let cfg = PropAssert::config(300, 11)
+        PropAssert::holdsInt("an angle folds into one turn", cfg, -100000, 100000, fn(a) => turned(a) >= 0 && turned(a) < 4096)
+        PropAssert::holdsInt("a whole turn changes nothing", cfg, -100000, 100000, fn(a) => sine(satAdd(a, 4096)) == sine(a))
+        PropAssert::holdsInt("half a turn flips the sign", cfg, -100000, 100000, fn(a) => sine(satAdd(a, 2048)) == satSub(0, sine(a)))
+        PropAssert::holdsInt("the sine stays within one", cfg, -100000, 100000, fn(a) => sine(a) >= -4096 && sine(a) <= 4096)
+        PropAssert::falsifies("planted bug: a remainder alone goes negative", cfg, Gen::intIn(-100000, 100000), fn(a) => "${a}",
+            fn(a) => a % 4096 >= 0)
+    }
+
+    /// A wave swings around its centre; a turn runs on, or wraps.
+    export fn sampleCase() = {
+        let wave = SceneMath::oscillation({ period: 4000, centre: 100, amplitude: 50 }, 0)
+        expect(mapList([0, 1000, 2000, 3000, 4000], fn(t) => at(wave, t)), [100, 150, 100, 50, 100])
+        expect(mapList([0, 1000, 5000], fn(t) => at(Turn { period: 4000, wrapped: true }, t)), [0, 1024, 1024])
+        expect(mapList([0, 1000, 5000], fn(t) => at(Turn { period: 4000, wrapped: false }, t)), [0, 1024, 5120])
+    }
+
+    export fn motionCase() = {
+        let spec = fn(centre) => { period: 4000, centre: centre, amplitude: 50 }
+        let slots = SceneMath::motionFrom(mapList([10, 20, 30, 40, 50, 60], spec), Turn { period: 4000, wrapped: false }, Turn { period: 2000, wrapped: true })
+        expect(mapList(slots, fn(slot) => at(slot, 0)), [10, 70, 30, 0, 0, 40, 50, 110])
+    }
+}
+
+test("any angle folds into one turn, below zero too", SceneMathTests::wrapCase)
+test("the sine at each quarter and either side of zero", SceneMathTests::sineCase)
+test("the laws of a turn hold from minus to plus 24 turns", SceneMathTests::lawsCase)
+test("a wave swings around its centre and a turn runs on or wraps", SceneMathTests::sampleCase)
+test("eight slots in order, two of them a quarter turn ahead", SceneMathTests::motionCase)

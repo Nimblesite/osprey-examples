@@ -1,6 +1,6 @@
 [project]
 name = "task-board-tests"
-source_roots = [".", "../board.osp", "../../../tui/shared", "../../../../packages/prop/src", "../../../../../../scripts/prop_assert.osp"]
+source_roots = [".", "../board.osp", "../../../tui/shared", "../../../../packages/prop/src", "../../../../../../scripts/prop_assert/prop_assert.osp"]
 default_namespace = "task_board"
 entry = "main.osp"
 

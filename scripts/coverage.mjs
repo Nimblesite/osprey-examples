@@ -1,5 +1,5 @@
 // Phase 3 coverage gate [EXAMPLES-COVERAGE] [COVERAGE-RATCHET]: merges every `osprey test --coverage-json`
-// report, keeps only files under src/osprey/examples/ (excluding laid registry packages), enforces each
+// report, keeps only files under src/osprey/examples/ and scripts/prop_assert/ (excluding laid registry packages), enforces each
 // project's minimum line coverage in coverage-thresholds.json, and with --baseline verifies no threshold
 // dropped or project was removed relative to main. Reads reports only.
 // Usage: node scripts/coverage.mjs [--thresholds <path>] [--baseline <path>] <checkout> <report.json...>
@@ -30,7 +30,7 @@ if (!checkout || reports.length === 0) {
 const config = JSON.parse(readFileSync(thresholdsPath, "utf8"));
 const floor = Number(config.default_threshold ?? 90);
 const projects = config.projects ?? {};
-const owned = ["src/osprey/examples"];
+const owned = ["src/osprey/examples", "scripts/prop_assert"];
 const failures = [];
 if (!(floor >= 80 && floor <= 100)) {
   failures.push(`default_threshold ${floor}% must be between 80% and 100%`);

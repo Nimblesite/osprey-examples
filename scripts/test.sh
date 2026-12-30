@@ -19,7 +19,7 @@ examples=$here/src/osprey/examples
 out=$here/target/examples
 test_cache=${OSPREY_TEST_CACHE_DIR:-$here/target/test-cache}
 coverage_dir=${OSPREY_COVERAGE_DIR:-}
-all=(ast_map cleanarch_todo cms graphics handlers ios profiling projects statefulhttp talon tensor_backends tui)
+all=(ast_map cleanarch_todo cms graphics handlers ios profiling projects prop_assert statefulhttp talon tensor_backends tui)
 [ "$#" -gt 0 ] || set -- "${all[@]}"
 checks=0 failed=0
 
@@ -76,6 +76,21 @@ prebuild_suite() {
     printf '%s' "$PATH" > "$test_cache/path" || return 1
 }
 
+# A cached binary is found again only under the PATH it was built with.
+use_cached_path() {
+    [ -d "$test_cache" ] || { echo "missing cached test directory: $test_cache"; return 1; }
+    if [ -f "$test_cache/path" ]; then PATH=$(cat "$test_cache/path") && export PATH; fi
+}
+
+# Run a suite whose every test must fail, and require exactly `want` failures and no pass.
+suite_refuses() {
+    local dir=$1 mem=$2 want=$3 cov=${coverage_dir:-$out} report
+    mkdir -p "$cov" || return 1
+    if [ "$mode" = run ]; then use_cached_path || return 1; fi
+    ! report=$(cd "$dir" && OSPREY_TEST_CACHE_DIR="$test_cache" "$osprey" test . --memory="$mem" --coverage-json "$cov/refused-$mem.json" 2>&1) || { printf 'the suite passed:\n%s\n' "$report"; return 1; }
+    grep -qxF "# tests=$want passed=0 failed=$want skipped=0" <<<"$report" || { echo "expected $want failing tests"; printf '%s\n' "$report"; return 1; }
+}
+
 # Run an `osprey test` suite, requiring exactly `want` tests: one that stops partway may still exit 0 (osprey#864).
 # Verifies zero recompilation in --run-cached mode and writing coverage JSON.
 run_suite() {
@@ -86,12 +101,7 @@ run_suite() {
         extra+=(--coverage-json "$coverage_dir/${cov_name}-${mem}.json")
     fi
     if [ "$mode" = run ]; then
-        [ -d "$test_cache" ] || { echo "missing cached test directory: $test_cache"; return 1; }
-        if [ -f "$test_cache/path" ]; then
-            local saved_path
-            saved_path=$(cat "$test_cache/path") || return 1
-            export PATH="$saved_path"
-        fi
+        use_cached_path || return 1
         before=$(find "$test_cache" -name 'suite-*.out' | wc -l | tr -d ' ')
         [ "$before" -gt 0 ] || { echo "no pre-built test binaries in $test_cache"; return 1; }
         report=$(cd "$dir" && OSPREY_TEST_CACHE_DIR="$test_cache" "$osprey" test . --memory="$mem" "${extra[@]}") || { printf '%s\n' "$report"; return 1; }
@@ -153,9 +163,7 @@ run_doctests() {
         { echo "expected $want passing doctests, got $((ran - theirs)) ($ran run, $theirs of them in ${package:-no package})"; return 1; }
 }
 
-cleanarch_journey() {
-    CLEANARCH_BIN_GC="$(bin_of cleanarch_todo gc)" CLEANARCH_BIN_ARC="$(bin_of cleanarch_todo arc)" node "$here/scripts/test-cleanarch.mjs"
-}
+cleanarch_journey() { CLEANARCH_BIN_GC="$(bin_of cleanarch_todo gc)" CLEANARCH_BIN_ARC="$(bin_of cleanarch_todo arc)" node "$here/scripts/test-cleanarch.mjs"; }
 
 cleanarch_todo() {
     for m in gc arc; do
@@ -252,7 +260,8 @@ cms() {
 # Link a scene against the windowless bridge: the C driver Osprey links with gets one more source file.
 builds_headless() { OSPREY_CC="$examples/graphics/headless/cc.sh" builds "$@"; }
 
-# Every scene, unchanged, for 660 frames of a stepped clock with no window or GPU [EXAMPLES-GRAPHICS-HEADLESS].
+# Every scene, unchanged, for 660 frames of a stepped clock with no window or GPU [EXAMPLES-GRAPHICS-HEADLESS], and
+# the maths they share at the angles no frame reaches.
 graphics() {
     local scene m
     for scene in character kali opal; do
@@ -262,6 +271,25 @@ graphics() {
                 check "graphics $scene golden [$m]" diff_bin "$(bin_of "graphics_$scene" "$m")" "$examples/graphics/$scene/headless.expectedoutput"
             fi
         done
+    done
+    for m in gc arc; do
+        if [ "$mode" != run ]; then check "graphics suite builds [$m]" prebuild_suite "$examples/graphics/test" "$m"; fi
+        if [ "$mode" != build ]; then check "graphics suite [$m]" run_suite "$examples/graphics/test" "$m" graphics 5; fi
+    done
+}
+
+# The property helpers the suites share: what they must accept, and what they must fail.
+prop_assert() {
+    local dir=$here/scripts/prop_assert
+    for m in gc arc; do
+        if [ "$mode" != run ]; then
+            check "prop_assert suite builds [$m]" prebuild_suite "$dir/test" "$m"
+            check "prop_assert refused suite builds [$m]" prebuild_suite "$dir/refused" "$m"
+        fi
+        if [ "$mode" != build ]; then
+            check "prop_assert suite [$m]" run_suite "$dir/test" "$m" prop_assert 4
+            check "prop_assert fails every refused case [$m]" suite_refuses "$dir/refused" "$m" 5
+        fi
     done
 }
 
@@ -394,9 +422,7 @@ run_talon_golden() {
     return "$rc"
 }
 
-talon_journey() {
-    TALON_BIN_GC="$(bin_of talon_backend gc)" TALON_BIN_ARC="$(bin_of talon_backend arc)" node "$here/scripts/test-talon.mjs"
-}
+talon_journey() { TALON_BIN_GC="$(bin_of talon_backend gc)" TALON_BIN_ARC="$(bin_of talon_backend arc)" node "$here/scripts/test-talon.mjs"; }
 
 talon() {
     for m in gc arc; do

@@ -16,7 +16,7 @@
 <table>
   <tr>
     <td width="25%" valign="top"><b>🏆 Worth reading</b><br>No smoke tests or near-duplicates. Every README opens with the lesson.</td>
-    <td width="25%" valign="top"><b>🧪 Checked</b><br>Builds, goldens, 6 test suites (151 tests, 29 doctests) and live HTTP journeys on Linux and macOS.</td>
+    <td width="25%" valign="top"><b>🧪 Checked</b><br>Builds, goldens, 8 test suites (160 tests, 29 doctests) and live HTTP journeys on Linux and macOS.</td>
     <td width="25%" valign="top"><b>🛡️ Property-tested</b><br><code>@osprey/prop</code> laws and stateful model checks, with planted bugs every property must catch.</td>
     <td width="25%" valign="top"><b>🐤 Canaries</b><br>Osprey's CI runs <code>scripts/test.sh</code> against its own compiler before every merge.</td>
   </tr>
@@ -31,7 +31,7 @@
   <tr><td><a href="src/osprey/examples/cms">Git CMS</a></td><td>A CMS whose only database is a git repository, in TypeScript-flavor Osprey on <code>@osprey/express</code></td><td>3,572-assertion HTTP API journey, <code>@osprey/prop</code> security suite</td></tr>
   <tr><td><a href="src/osprey/examples/talon/backend">Talon Bank server</a></td><td>A SQLite ledger behind effect handlers, with auditing and metrics, answering a JSON API (<a href="https://github.com/Nimblesite/osprey-native">app in Osprey Native</a>)</td><td>19 tests (ledger conservation model check), 7 doctests, golden, live HTTP journey over every route</td></tr>
   <tr><td><a href="src/osprey/examples/handlers">Effect handlers</a></td><td>Callable handlers, control operations and return clauses beside Koka, OCaml, Eff and Effekt</td><td>Byte-exact goldens across both flavors (GC, ARC, ownership)</td></tr>
-  <tr><td><a href="src/osprey/examples/graphics">Graphics scenes</a></td><td>Three real-time scenes: Osprey computes fixed-point motion, Metal or Direct3D 12 shades pixels</td><td>660 frames of each scene without a GPU, golden (GC, ARC)</td></tr>
+  <tr><td><a href="src/osprey/examples/graphics">Graphics scenes</a></td><td>Three real-time scenes: Osprey computes fixed-point motion, Metal or Direct3D 12 shades pixels</td><td>660 frames of each scene without a GPU, golden (GC, ARC), <code>@osprey/prop</code> suite for the angle maths</td></tr>
   <tr><td><a href="src/osprey/examples/ios">iPhone counter</a></td><td>SwiftUI over Osprey logic through a generated C header, with logging as an effect</td><td><code>macos</code>, <code>ios-sim</code> and <code>ios</code> target checks (ARC)</td></tr>
   <tr><td><a href="src/osprey/examples/tensor_backends">Tensor backends</a></td><td>One <code>Tensor</code> effect answered on host lists or GPU buffers, in Default and Python flavor</td><td>Host &amp; GPU runs in both flavors (GC, ARC)</td></tr>
   <tr><td><a href="src/osprey/examples/projects/four_flavors">Four flavors</a></td><td>One project importing across TypeScript, Default, ML and Python flavor modules</td><td>Golden (GC, ARC, ownership), <code>@osprey/prop</code> suite, <code>@osprey/bounded</code> ranges with six refused bugs</td></tr>
@@ -58,9 +58,9 @@
 <table>
   <tr><th>Command</th><th>What it does</th></tr>
   <tr><td><code>make setup</code></td><td>Fetches Git LFS files (when inside git), verifies the pinned compiler and lays the locked registry packages</td></tr>
-  <tr><td><code>make build</code></td><td>Compiles or checks every example under GC, ARC and ownership and pre-builds all 6 test suites (<code>ONLY="handlers talon"</code> narrows it)</td></tr>
+  <tr><td><code>make build</code></td><td>Compiles or checks every example under GC, ARC and ownership and pre-builds all 8 test suites (<code>ONLY="handlers talon"</code> narrows it)</td></tr>
   <tr><td><code>make test</code></td><td>Runs every example's checks, goldens, E2E journeys, doctests and coverage gate (<code>ONLY="handlers talon"</code> narrows it)</td></tr>
-  <tr><td><code>make lint</code></td><td>Checks READMEs, links, Osprey flavors, <code>--analyse</code> lints, shell, workflows, CI gate contracts, Rust clippy and Deslop duplication</td></tr>
+  <tr><td><code>make lint</code></td><td>Checks READMEs, links, Osprey flavors, that every Osprey source compiles in its own project, shell, workflows, CI gate contracts, Rust clippy and Deslop duplication</td></tr>
   <tr><td><code>make ci</code></td><td>Runs the full local CI pipeline: <code>lint</code>, <code>build</code>, cached tests, then coverage gate</td></tr>
   <tr><td><code>make clean</code></td><td>Removes <code>target/</code> and laid registry packages</td></tr>
 </table>

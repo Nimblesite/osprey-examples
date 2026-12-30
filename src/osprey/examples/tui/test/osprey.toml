@@ -1,6 +1,6 @@
 [project]
 name = "api-browser-tests"
-source_roots = [".", "../browser.osp", "../shared", "../../../packages/prop/src", "../../../../../scripts/prop_assert.osp"]
+source_roots = [".", "../browser.osp", "../shared", "../../../packages/prop/src", "../../../../../scripts/prop_assert/prop_assert.osp"]
 default_namespace = "api_browser"
 entry = "main.osp"
 

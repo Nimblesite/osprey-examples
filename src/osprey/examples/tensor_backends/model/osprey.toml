@@ -1,0 +1,7 @@
+[project]
+name = "tensor-model"
+source_roots = ["."]
+default_namespace = "tensors"
+
+[lints]
+redundant-annotation = "deny"
