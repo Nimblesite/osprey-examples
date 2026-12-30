@@ -47,7 +47,7 @@ Hostile review of `main` HEAD against the last tag. Split the files across agent
 ## 4. Loop or tag
 
 - **Regressions:** branch off `main`, fix each with a pinning test, back to step 1.
-- **Clean on the exact HEAD, with every sign-off ([RELEASE-SIGN-OFF]) on it:** bump from `gh release view --json tagName -q .tagName` (minor for features, patch for fixes), `git tag vX.Y.Z && git push origin vX.Y.Z`. Watch `release.yml`; fix reds at the root as in `/submit-pr`.
+- **Clean on the exact HEAD, with every sign-off ([RELEASE-SIGN-OFF]) on it:** bump from `gh release view --json tagName -q .tagName` (minor for features, patch for fixes), `git tag vX.Y.Z && git push origin vX.Y.Z`. Where tags can't be pushed, such as a cloud session, start the same workflow instead; it makes the tag after its checks ([RELEASE-DISPATCH]): `gh api -X POST repos/Nimblesite/osprey-examples/actions/workflows/release.yml/dispatches -f ref=main -f 'inputs[version]=vX.Y.Z' -f 'inputs[commit]=<full SHA>'`. Watch `release.yml`; fix reds at the root as in `/submit-pr`.
 - 📦 **The one channel is the GitHub Release:** the tagged source and its notes, no attached build output ([REPO-NO-ARTIFACTS]). Not live → the release failed.
 
 ## 5. Unlock

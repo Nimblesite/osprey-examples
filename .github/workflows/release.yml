@@ -1,10 +1,25 @@
 # A tag vX.Y.Z on a main commit whose CI passed (directly or via its squash-merged PR) becomes a GitHub
 # release: the tagged source and generated notes. No build output is attached [REPO-NO-ARTIFACTS].
+# Pushing the tag starts it. So does starting the workflow on main with a version and a commit, for a machine that may
+# not push tags: it makes the tag itself, once the same checks have passed ([RELEASE-DISPATCH]).
 name: Release
 
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The new tag, such as v0.51.4
+        required: true
+        type: string
+      commit:
+        description: The full id of the signed-off commit on main
+        required: true
+        type: string
+
+concurrency:
+  group: release
 
 permissions:
   contents: read
@@ -18,33 +33,43 @@ jobs:
       contents: write
       actions: read
       pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.version || github.ref_name }}
+      COMMIT: ${{ inputs.commit || github.sha }}
     steps:
-      - name: Tag is on main and CI passed
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: A release started by hand names a new version and one commit
+        if: github.event_name == 'workflow_dispatch'
         run: |
           set -euo pipefail
-          cmp=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" -q .status)
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Start the release on main, not on $GITHUB_REF"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$TAG' is not a version such as v1.2.3"; exit 1; }
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::'$COMMIT' is not a full commit id"; exit 1; }
+          taken=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" -q "[.[] | select(.ref == \"refs/tags/$TAG\")] | length")
+          [ "$taken" = 0 ] || { echo "::error::$TAG exists already"; exit 1; }
+      - name: The commit is on main and CI passed
+        run: |
+          set -euo pipefail
+          cmp=$(gh api "repos/$GITHUB_REPOSITORY/compare/$COMMIT...main" -q .status)
           case "$cmp" in
             identical|ahead) ;;
-            *) echo "::error::$GITHUB_SHA is not on main (compare status: $cmp)"; exit 1 ;;
+            *) echo "::error::$COMMIT is not on main (compare status: $cmp)"; exit 1 ;;
           esac
           ci_ok() {
             [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$1&status=completed" -q '[.workflow_runs[].conclusion] | index("success")')" != null ]
           }
-          if ci_ok "$GITHUB_SHA"; then
-            echo "CI passed directly on $GITHUB_SHA"
+          if ci_ok "$COMMIT"; then
+            echo "CI passed directly on $COMMIT"
             exit 0
           fi
-          pr_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-            -q ".[] | select(.merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\" and .base.ref == \"main\") | .head.sha" | head -n 1)
+          pr_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/pulls" \
+            -q ".[] | select(.merged_at != null and .merge_commit_sha == \"$COMMIT\" and .base.ref == \"main\") | .head.sha" | head -n 1)
           if [ -n "$pr_head" ] && ci_ok "$pr_head"; then
-            echo "CI passed on squash-merged PR head $pr_head for $GITHUB_SHA"
+            echo "CI passed on squash-merged PR head $pr_head for $COMMIT"
             exit 0
           fi
-          echo "::error::CI has not passed on $GITHUB_SHA or its merged PR head"
+          echo "::error::CI has not passed on $COMMIT or its merged PR head"
           exit 1
+      # GitHub makes the tag on $COMMIT together with the release, when no push made it before.
       - name: Create it
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --generate-notes
