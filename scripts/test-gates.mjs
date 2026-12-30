@@ -4,7 +4,7 @@
 // test.sh rejects a suite that stops partway.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -292,6 +292,20 @@ test("osprey runs no test of a project that has an error [EXAMPLES-SOURCES]", ()
     assert.equal(result.status === 0, passes, `${name}: ${result.stdout}${result.stderr}`);
     assert.equal(/^(not )?ok /m.test(result.stdout), passes, `${name}: ${result.stdout}`);
   });
+});
+
+test("http-journey.mjs prints a free port when its folder is reached through a link [EXAMPLES-SUITE]", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "osprey-link-"));
+  try {
+    symlinkSync(here, path.join(dir, "scripts"));
+    for (const folder of [here, path.join(dir, "scripts")]) {
+      const port = execFileSync("node", [path.join(folder, "http-journey.mjs")], { encoding: "utf8" });
+      assert.match(port, /^\d+\n$/, `no port printed from ${folder}`);
+      assert.ok(Number(port) > 0 && Number(port) < 65536, port);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("make setup works outside a git repository (release source tarball)", () => {

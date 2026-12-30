@@ -1,6 +1,7 @@
 // One loopback HTTP request and the wait for a spawned server to answer, shared by the live
 // server journeys (test-statefulhttp.mjs, test-talon.mjs, test-cleanarch.mjs) [EXAMPLES-SUITE]. Run on its own it
 // prints a free loopback port, which scripts/test.sh hands the CMS start check.
+import { realpathSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { fileURLToPath } from "node:url";
@@ -53,4 +54,4 @@ export function freePort() {
   });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) console.log(await freePort());
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) console.log(await freePort());
