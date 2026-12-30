@@ -23,6 +23,7 @@ curl -fsSL -o "$tmp/release.tar.gz" "https://github.com/Nimblesite/osprey-exampl
 
 ```sh
 (cd "$tmp"/osprey-examples-* || exit 1
+unset OSPREY COMPILER
 mkdir "$tmp/home"
 export HOME="$tmp/home"
 make build && make _test_cached && make _coverage_check && echo RELEASE TESTS PASSED)
