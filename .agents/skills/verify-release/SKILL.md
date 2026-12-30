@@ -19,7 +19,15 @@ curl -fsSL "https://github.com/Nimblesite/osprey-examples/archive/refs/tags/$V.t
 
 ## 2. Test the archive
 
-In the extracted folder: `make build`, `make _test_cached`, `make _coverage_check`, on the released compiler in its `scripts/osprey-version`. Every example passes under GC and ARC, the last line of the tests says `0 failed`, and coverage meets `coverage-thresholds.json`.
+🛑 Always run it, in full, however green CI was. An empty `HOME` makes the released compiler, `osprey-pkg` and the `@osprey/*` packages download fresh:
+
+```sh
+cd "$tmp"/osprey-examples-*
+mkdir "$tmp/home"
+for t in build _test_cached _coverage_check; do HOME="$tmp/home" make "$t" || break; done
+```
+
+Every example passes under GC and ARC, the last line of the tests says `0 failed`, and coverage meets `coverage-thresholds.json`.
 
 ## 3. Collect candidates
 
