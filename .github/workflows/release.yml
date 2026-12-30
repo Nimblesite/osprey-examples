@@ -1,7 +1,8 @@
 # A tag vX.Y.Z on a main commit whose CI passed (directly or via its squash-merged PR) becomes a GitHub
 # release: the tagged source and generated notes. No build output is attached [REPO-NO-ARTIFACTS].
-# Pushing the tag starts it. So does starting the workflow on main with a version and a commit, for a machine that may
-# not push tags: it makes the tag itself, once the same checks have passed ([RELEASE-DISPATCH]).
+# Pushing the tag starts it. So does starting it by hand on main with a new tag, for a machine that may not push tags: it
+# refuses a tag that exists, runs the same checks, tags main's commit and goes on ([RELEASE-DISPATCH]). A release that
+# failed after its tag was there: start it by hand with that tag as its ref.
 name: Release
 
 on:
@@ -9,12 +10,8 @@ on:
     tags: ["v*.*.*"]
   workflow_dispatch:
     inputs:
-      version:
-        description: The new tag, such as v0.51.4
-        required: true
-        type: string
-      commit:
-        description: The full id of the signed-off commit on main
+      tag:
+        description: The new tag, such as v1.2.3, for the commit this run starts on
         required: true
         type: string
 
@@ -35,18 +32,17 @@ jobs:
       pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ inputs.version || github.ref_name }}
-      COMMIT: ${{ inputs.commit || github.sha }}
+      TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+      COMMIT: ${{ github.sha }}
     steps:
-      - name: A release started by hand names a new version and one commit
-        if: github.event_name == 'workflow_dispatch'
+      - name: A manual start names a new tag
+        if: github.ref_type == 'branch'
         run: |
           set -euo pipefail
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Start the release on main, not on $GITHUB_REF"; exit 1; }
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" -q '.[].ref')
+          if grep -qxF "refs/tags/$TAG" <<< "$tags"; then echo "::error::$TAG exists already"; exit 1; fi
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$TAG' is not a version such as v1.2.3"; exit 1; }
-          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::'$COMMIT' is not a full commit id"; exit 1; }
-          taken=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" -q "[.[] | select(.ref == \"refs/tags/$TAG\")] | length")
-          [ "$taken" = 0 ] || { echo "::error::$TAG exists already"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Start the release on main, not on $GITHUB_REF"; exit 1; }
       - name: The commit is on main and CI passed
         run: |
           set -euo pipefail
@@ -70,6 +66,8 @@ jobs:
           fi
           echo "::error::CI has not passed on $COMMIT or its merged PR head"
           exit 1
-      # GitHub makes the tag on $COMMIT together with the release, when no push made it before.
+      - name: Tag it
+        if: github.ref_type == 'branch'
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$COMMIT"
       - name: Create it
-        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --generate-notes
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
