@@ -1,13 +1,13 @@
 ---
 name: verify-release
-description: After an osprey-examples GitHub release goes live, tests the published release source archive in a clean directory and verifies any fixed issues against the released tag. Use after tagging a release, or when the user says "verify the release".
+description: After an osprey-examples release, tests the PUBLISHED source archive in a clean directory, then every open issue the release may have fixed, logs the evidence on each issue, and closes only the ones that pass. Use after a release goes live, or when the user says "verify the release", "close fixed issues", or "check tickets against the release".
 ---
 
 # Verify Release ✅
 
-Issues and releases close only on evidence from the **published** GitHub Release archive, never from a local working tree alone.
+Issues close only on evidence from the **published** release archive. A working tree or a local build proves nothing: its evidence is void and the issue stays open.
 
-## 1. Fetch the published release
+## 1. Fetch the release
 
 ```sh
 V=$(gh release view --json tagName -q .tagName)
@@ -15,16 +15,37 @@ tmp=$(mktemp -d)
 curl -fsSL "https://github.com/Nimblesite/osprey-examples/archive/refs/tags/$V.tar.gz" | tar -xz -C "$tmp"
 ```
 
-Confirm the GitHub Release page exists, points to the exact `main` commit SHA (`gh release view "$V"`), and attaches no build artifacts ([REPO-NO-ARTIFACTS]).
+**Prove what you're testing:** `git rev-parse "$V^{commit}"` is the reviewed `main` commit, `gh release view "$V"` shows the page and no attached build output ([REPO-NO-ARTIFACTS]). On a mismatch, 🛑 stop and report.
 
-## 2. Verify the released archive standalone
+## 2. Test the archive
 
-Initialize a clean read-only check directory from the extracted tarball and run `make build`, `scripts/test.sh --run-cached`, and `scripts/coverage.mjs` against the pinned Osprey release in `scripts/osprey-version`. Verify every example builds and passes under GC and ARC and coverage meets `coverage-thresholds.json`.
+In the extracted folder: `make build`, `make _test_cached`, `make _coverage_check`, on the released compiler in its `scripts/osprey-version`. Every example passes under GC and ARC, the last line of the tests says `0 failed`, and coverage meets `coverage-thresholds.json`.
 
-## 3. Check issues
+## 3. Collect candidates
 
-Review open issues in `Nimblesite/osprey-examples` touched since the previous tag. For any fixed issue, post version-stamped evidence (`$V`, commands, observed output) before closing (`gh issue close <n> --reason completed`). Never close issues via PR keywords.
+Open issues touched since the previous tag: those referenced in PRs or commits between the two tags (`git log <prev>..$V`, `gh pr list --state merged --search "merged:>=<prev-date>"`), plus any open issue whose area the diff touched. Skip nothing because it looks unrelated.
 
-## 4. Clean up
+## 4. Test each issue against the release
 
-Remove `$tmp`, confirm zero stray processes, and report: tag verified, commit SHA, release URL, check counts, and issues verified/closed.
+- Reproduce with the issue's own steps and acceptance criteria, exactly, in the extracted archive.
+- Run the pinning test named in the fix PR, and confirm it exists on the tag (`git show $V:<path>`). No pinning test means the fix isn't verified: write one, land it through `/release`, and leave the issue open.
+- Repeat with permutations: the original input plus variants (other inputs, edge sizes, platforms) where the issue allows.
+
+## 5. Log evidence on the issue (always, pass or fail)
+
+`gh issue comment <n> --body-file <file>`, holding:
+- **Version tested:** the tag, its commit, the compiler version and the OS
+- **Steps and inputs:** the exact commands and what they ran on
+- **Observed:** the actual output, not "works"
+- **Verdict:** ✅ fixed in X.Y.Z / 🔴 still reproduces in X.Y.Z
+
+## 6. Close or keep
+
+- ✅ Close only when every step passed on the release: `gh issue close <n> --reason completed`.
+- 🔴 Keep it open, add the `regression` label (`gh label create regression` if missing) if it was said to be fixed, and feed it into the next `/release` loop.
+- ❌ Closing via PR keywords, without a version-stamped evidence comment, or on a local build's result.
+- 🧹 **Then clear the plans:** delete each `- [x]` item this release verified from `docs/plans/`, and a plan whose last item went. An item that failed here is unticked, not deleted.
+
+Pi agents may run repros; their evidence counts only after you rerun it yourself on the archive.
+
+Remove `$tmp`, then report: tag, commit, release URL, check counts, issues closed, issues still open with the reason.
