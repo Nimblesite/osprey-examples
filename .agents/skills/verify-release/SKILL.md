@@ -12,7 +12,7 @@ Issues close only on evidence from the **published** release archive. A working 
 ```sh
 V=$(gh release view --json tagName -q .tagName)
 tmp=$(mktemp -d)
-curl -fsSL "https://github.com/Nimblesite/osprey-examples/archive/refs/tags/$V.tar.gz" | tar -xz -C "$tmp"
+curl -fsSL -o "$tmp/release.tar.gz" "https://github.com/Nimblesite/osprey-examples/archive/refs/tags/$V.tar.gz" && tar -xzf "$tmp/release.tar.gz" -C "$tmp"
 ```
 
 **Prove what you're testing:** after `git fetch --tags`, `git rev-parse "$V^{commit}"` is the reviewed `main` commit, `gh release view "$V"` shows the page and no attached build output ([REPO-NO-ARTIFACTS]). On a mismatch, 🛑 stop and report.
@@ -22,7 +22,7 @@ curl -fsSL "https://github.com/Nimblesite/osprey-examples/archive/refs/tags/$V.t
 🛑 Always run it, in full, however green CI was. An empty `HOME` makes the released compiler, `osprey-pkg` and the `@osprey/*` packages download fresh:
 
 ```sh
-(cd "$tmp"/osprey-examples-*
+(cd "$tmp"/osprey-examples-* || exit 1
 mkdir "$tmp/home"
 export HOME="$tmp/home"
 make build && make _test_cached && make _coverage_check && echo RELEASE TESTS PASSED)
