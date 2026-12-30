@@ -28,6 +28,8 @@ module Browser {
         Error { message: _ } => s
     }
 
+    /// The count in `answer`, or -1 when the document has no entries to count.
+    fn entries(answer: Result<int, string>) = answer ?: -1
     fn field(doc, path) = match jsonGet(doc, path) {
         Success { value } => value
         Error { message: _ } => "?"
@@ -185,7 +187,7 @@ module Browser {
         }
 
     fn openTree(repo, path, body) ![Console, Terminal, Http, div] = match jsonParse(body) {
-        Success { tree } => browseLoop({ repo: repo, path: path, tree: tree, sel: 0, n: jsonLength(tree, "") })
+        Success { tree } => browseLoop({ repo: repo, path: path, tree: tree, sel: 0, n: entries(jsonLength(tree, "")) })
         Error { message: _ } => waitMessage(msg: "Could not read /" + path)
     }
 
@@ -245,7 +247,7 @@ module Browser {
     fn startUi(bodyText) ![Console, Terminal, Http, div] = match jsonParse(bodyText) {
         Success { value } => {
             perform Terminal.raw(1)
-            uiLoop(doc: value, sel: 0, n: jsonLength(value, ""))
+            uiLoop(doc: value, sel: 0, n: entries(jsonLength(value, "")))
         }
         Error { message: _ } => perform Console.print("JSON parse failed")
     }

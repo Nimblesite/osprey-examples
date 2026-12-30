@@ -97,10 +97,14 @@ def text(path):
     return unwrap_or(readFile(path), "")
 
 
+def exit_of(answer: Result[int, str]):
+    return unwrap_or(answer, -1)
+
+
 def run(command):
     match spawnProcess(command, ignore):
         case Success(value=handle):
-            code = awaitProcess(handle)
+            code = exit_of(awaitProcess(handle))
             cleanupProcess(handle)
             return code
         case Error:

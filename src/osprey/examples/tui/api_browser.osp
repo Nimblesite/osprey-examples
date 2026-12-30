@@ -11,7 +11,7 @@
 
 namespace api_browser;
 
-import terminal::{Console, Terminal}
+import live_terminal::LiveTerminal
 
 fn ghHeaders() = "User-Agent: osprey-tui\r\nAccept: application/vnd.github+json\r\n"
 fn rawHeaders() = "User-Agent: osprey-tui\r\nAccept: application/vnd.github.raw\r\n"
@@ -88,12 +88,5 @@ fn main() = {
         fetch path => fetchBody(path)
         fetchRaw path => fetchRawBody(path)
     }
-    handle Terminal {
-        readKey => termReadKey()
-        raw on => termRawMode(on)
-    }
-    handle Console {
-        print line => print(line)
-    }
-    Browser::app()
+    LiveTerminal::run(Browser::app)
 }

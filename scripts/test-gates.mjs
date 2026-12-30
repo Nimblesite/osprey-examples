@@ -223,13 +223,13 @@ test("test.sh fails a suite or doctest run that stops partway with exit 0 [EXAMP
       });
     };
     const suite = (ran, passed = ran, skipped = 0) => `# tests=${ran} passed=${passed} failed=0 skipped=${skipped}`;
-    const complete = run("tui", suite(10));
+    const complete = run("tui", suite(11));
     assert.equal(complete.status, 0, complete.stdout);
     assert.match(complete.stdout, /6 checks, 0 failed/);
-    for (const summary of [suite(9), suite(11), suite(10, 9), suite(10, 9, 1), suite(0), suite(40), "ok 1 - died here"]) {
+    for (const summary of [suite(10), suite(12), suite(11, 10), suite(11, 10, 1), suite(0), suite(40), "ok 1 - died here"]) {
       const partial = run("tui", summary);
       assert.equal(partial.status, 1, summary);
-      assert.match(partial.stdout, /expected 10 passing tests/, summary);
+      assert.match(partial.stdout, /expected 11 passing tests/, summary);
       assert.match(partial.stdout, /6 checks, 2 failed/, summary);
     }
     // The to-do server's live journey needs the real binary, so only the suite and doctest lines are read here.

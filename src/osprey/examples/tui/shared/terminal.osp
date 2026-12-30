@@ -24,6 +24,19 @@ module TerminalUi {
         perform Console.print("\e[?25h" + green(message))
     }
 
+    /// What the terminal has refused so far, for `report`. Every frame clears the
+    /// screen, so a refusal printed on the spot would never be seen.
+    export fn told(before, set: Result<Unit, string>) = match set {
+        Success { value: _ } => before
+        Error { message: message } => "${before}  Terminal mode not changed: ${message}\n"
+    }
+
+    /// After the last frame: print what `told` kept, if anything.
+    export fn report(refused) ![Console] = match refused {
+        "" => {}
+        _ => perform Console.print(yellow(refused))
+    }
+
     /// Run `work` against a deterministic scripted keystroke and console capture handler.
     export fn runScripted(keys, work) = {
         mut step = 0

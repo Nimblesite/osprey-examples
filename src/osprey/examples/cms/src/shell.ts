@@ -16,12 +16,17 @@ function ignored(_processID: int, _eventType: int, _data: string) {
   return;
 }
 
+/** The exit code in `answer`, or -1 when the process has none. */
+function codeOf(answer: Result<int, string>) {
+  return unwrapOr(answer, -1);
+}
+
 /** The exit code of `command`, or -1 when it could not start. */
 function exitOf(command) {
   const started = spawnProcess(command, ignored);
   switch (started.kind) {
     case "success": {
-      const code = awaitProcess(started.value);
+      const code = codeOf(awaitProcess(started.value));
       cleanupProcess(started.value);
       return code;
     }
