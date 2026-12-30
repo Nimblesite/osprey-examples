@@ -12,7 +12,7 @@ The AST map ([AST-COMPARE-MAP], its [README](../../src/osprey/examples/ast_map/R
 
 ## Every source is checked — [EXAMPLES-SOURCES]
 
-`scripts/check-sources.sh` runs in `lint` and compiles every tracked Osprey source (`.osp`, `.ospml`, `.py`, `.ts`) with `--check --analyse --warnings-as-errors`: in the project of the nearest `osprey.toml` above it, or on its own when there is none. It fails on any error, on a source its nearest project never compiles, and on a project that does not deny `redundant-annotation`. So a shared file needs its own `osprey.toml` naming what it imports: `scripts/prop_assert`, `graphics/base`, `tensor_backends/model` and `tensor_backends/python` each have one. v0.51.3 shipped with eight such files unchecked, because lint only visited projects.
+`scripts/check-sources.sh` runs in `lint` and compiles every Osprey source git does not ignore (`.osp`, `.ospml`, `.py`, `.ts`) with `--check --analyse --warnings-as-errors`: in the project of the nearest `osprey.toml` above it, or on its own when there is none. It fails on any error, on a source its nearest project never compiles, and on a project that does not deny `redundant-annotation`. So a shared file needs its own `osprey.toml` naming what it imports: `scripts/prop_assert`, `graphics/base`, `tensor_backends/model` and `tensor_backends/python` each have one. v0.51.3 shipped with eight such files unchecked, because lint only visited projects.
 
 `scripts/test-gates.mjs` plants each fault and requires the refusal. It also requires `osprey test` to run no test of a project that has an error, wherever the error is.
 

@@ -15,19 +15,20 @@ tmp=$(mktemp -d)
 curl -fsSL "https://github.com/Nimblesite/osprey-examples/archive/refs/tags/$V.tar.gz" | tar -xz -C "$tmp"
 ```
 
-**Prove what you're testing:** `git rev-parse "$V^{commit}"` is the reviewed `main` commit, `gh release view "$V"` shows the page and no attached build output ([REPO-NO-ARTIFACTS]). On a mismatch, 🛑 stop and report.
+**Prove what you're testing:** after `git fetch --tags`, `git rev-parse "$V^{commit}"` is the reviewed `main` commit, `gh release view "$V"` shows the page and no attached build output ([REPO-NO-ARTIFACTS]). On a mismatch, 🛑 stop and report.
 
 ## 2. Test the archive
 
 🛑 Always run it, in full, however green CI was. An empty `HOME` makes the released compiler, `osprey-pkg` and the `@osprey/*` packages download fresh:
 
 ```sh
-cd "$tmp"/osprey-examples-*
+(cd "$tmp"/osprey-examples-*
 mkdir "$tmp/home"
-for t in build _test_cached _coverage_check; do HOME="$tmp/home" make "$t" || break; done
+export HOME="$tmp/home"
+make build && make _test_cached && make _coverage_check && echo RELEASE TESTS PASSED)
 ```
 
-Every example passes under GC and ARC, the last line of the tests says `0 failed`, and coverage meets `coverage-thresholds.json`.
+No `RELEASE TESTS PASSED` line → it failed. Every example passes under GC and ARC, the last line of the tests says `0 failed`, and coverage meets `coverage-thresholds.json`.
 
 ## 3. Collect candidates
 

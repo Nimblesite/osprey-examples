@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# [EXAMPLES-SOURCES] Every tracked Osprey source is checked where it stands, with every warning an error:
+# [EXAMPLES-SOURCES] Every Osprey source git does not ignore is checked where it stands, with every warning an error:
 # in the project of the nearest osprey.toml above it, which has to compile it, or on its own when there is none. A file
 # that only compiles because some other project pulls it in fails here.
 # Usage: OSPREY=compiler scripts/check-sources.sh    (CHECK_SOURCES_ROOT overrides the repository)

@@ -16,7 +16,7 @@
 <table>
   <tr>
     <td width="25%" valign="top"><b>🏆 Worth reading</b><br>No smoke tests or near-duplicates. Every README opens with the lesson.</td>
-    <td width="25%" valign="top"><b>🧪 Checked</b><br>Builds, goldens, 8 test suites (160 tests, 29 doctests) and live HTTP journeys on Linux and macOS.</td>
+    <td width="25%" valign="top"><b>🧪 Checked</b><br>Builds, goldens, 8 test suites (161 tests, 29 doctests) and live HTTP journeys on Linux and macOS.</td>
     <td width="25%" valign="top"><b>🛡️ Property-tested</b><br><code>@osprey/prop</code> laws and stateful model checks, with planted bugs every property must catch.</td>
     <td width="25%" valign="top"><b>🐤 Canaries</b><br>Osprey's CI runs <code>scripts/test.sh</code> against its own compiler before every merge.</td>
   </tr>
