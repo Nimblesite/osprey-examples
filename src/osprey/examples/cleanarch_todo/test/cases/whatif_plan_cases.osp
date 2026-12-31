@@ -100,7 +100,8 @@ fn planCalm(plan) = plan.readings == 9 && length(plan.settled) == 4 && length(pl
 
 fn planVitals(reports) = mapList(reports, planCalm)
 
-fn emptyTotals(report) = mapList([0, 1, 2, 3], fn(branch) => planTotal(report.settled, branch) == 0)
+/// `measure` is 0 in each of the four branches.
+fn everyBranchZero(report, measure) = mapList([0, 1, 2, 3], fn(branch) => measure(report.settled, branch) == 0)
 
 fn checkPlan(plan, expected, label, total, counts, nexts, checks) = {
     expect(plan.settled, expected)
@@ -125,7 +126,8 @@ fn expectedRow(branch, position, row) = { branch: branch, position: position, ro
 fn checkPlanRows(plan, rows) = mapList(rows, fn(expected) =>
     planRowIs(plan.settled, expected.branch, expected.position, expected.row))
 
-fn checkWholePlan(plan, rows, label, titles, idBranches, checks) = {
+fn checkWholePlan(plan, rows, label, titles, idBranches, anchors, storeChecks) = {
+    let checks = listConcat(checkPlanRows(plan, anchors), storeChecks)
     let count = length(rows)
     let order = planOrder(plan, [titles, [], titles, titles], idBranches)
     checkPlan(plan, planWhole(rows, count), label, count, [count, 0, count, count], nextNone, listConcat(order, checks))
@@ -226,9 +228,9 @@ module WhatIfPlanCases {
         // no items anywhere: both asks plan four empty pages; hasPrevious follows pageNumber alone
         let empty = planWhole([], 0)
         TodoHarness::settledAs(mapList([gone, bare], fn(plan) => settledReply(plan, empty)))
-        let repeated = listConcat(planVitals([gone, bare]), listConcat(emptyTotals(gone), emptyTotals(bare)))
+        let repeated = listConcat(planVitals([gone, bare]), listConcat(everyBranchZero(gone, planTotal), everyBranchZero(bare, planTotal)))
         TodoHarness::holds("a missing listId and a bare list row both plan four empty pages", listConcat(repeated, listConcat(
-            mapList([0, 1, 2, 3], fn(branch) => planCount(gone.settled, branch) == 0),
+            everyBranchZero(gone, planCount),
             [
                 planCount(bare.settled, 0) == 0, planCount(bare.settled, 3) == 0,
                 planFlags(gone.settled, 1, true, false), planFlags(gone.settled, 3, false, false),
@@ -255,7 +257,7 @@ module WhatIfPlanCases {
             structuralEquals(planStoredDones(plan.items), [true])
         ]
         checkWholePlan(plan, done, "the single done row repeats on pages 1 of 5/10/50 and never on page 2",
-            ["Q"], idBranches, listConcat(checkPlanRows(plan, anchors), storeChecks))
+            ["Q"], idBranches, anchors, storeChecks)
     }
 
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT] four titles in numeric-lex order ("1" is a
@@ -277,7 +279,7 @@ module WhatIfPlanCases {
             structuralEquals(planStoredDones(plan.items), [false, true, false, false])
         ]
         checkWholePlan(plan, rows, "title order 1,10,2,20 on pages 1 of 5/10/50; page 2 of 5 plans nothing",
-            titles, idBranches, listConcat(checkPlanRows(plan, anchors), storeChecks))
+            titles, idBranches, anchors, storeChecks)
     }
 
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT] exactly five rows, the (1,5) boundary: page
@@ -291,9 +293,9 @@ module WhatIfPlanCases {
         let rows = planRowsFrom(descendingFive, titles, "")
         // sorted e(id5), g(id4), i(id3), k(id2), m(id1); N=5: (1,5) full with hasNext 5 < 5 false
         checkWholePlan(plan, rows, "five rows on pages 1 of 5/10/50 and an empty page 2; the page boundary holds",
-    titles, mapList([0, 2, 3], fn(at) => planIdBranch(at, descendingFive)), [
-        length(plan.items) == 5,
-        planRowIs(plan.settled, 0, 0, itemView(5, "e", false)), planRowIs(plan.settled, 0, 4, itemView(1, "m", false)),
+            titles, mapList([0, 2, 3], fn(at) => planIdBranch(at, descendingFive)),
+            [expectedRow(0, 0, itemView(5, "e", false)), expectedRow(0, 4, itemView(1, "m", false))], [
+                length(plan.items) == 5,
                 planStored(plan, seeds, ["m", "k", "i", "g", "e"])
         ])
     }
@@ -335,7 +337,8 @@ module WhatIfPlanCases {
     /// 10 < 11, page 1 of 50 fills all eleven. The done row "z5x" sorts between
     /// "z5" and "z6" (prefix rule, then digit order) — character-wise title order.
     export fn planElevenItemsCase() = {
-        let seeds = planSeeds(1, ["z1", "z9", "z3", "z7", "z5", "z2", "z8", "z4", "z6", "z0", "z5x"], ["z5x"])
+        let unsorted = ["z1", "z9", "z3", "z7", "z5", "z2", "z8", "z4", "z6", "z0", "z5x"]
+        let seeds = planSeeds(1, unsorted, ["z5x"])
         let plan = planOneList("Eleven", "#26A69A", seeds)
         let earlyIds = [10, 1, 6, 3, 8]
         let laterIds = [5, 11, 9, 4, 7]
@@ -353,7 +356,7 @@ module WhatIfPlanCases {
             expectedRow(3, 10, itemView(2, "z9", false)),
             expectedRow(0, 0, itemView(10, "z0", false))
         ]
-        let wroteNothing = planStored(plan, seeds, ["z1", "z9", "z3", "z7", "z5", "z2", "z8", "z4", "z6", "z0", "z5x"])
+        let wroteNothing = planStored(plan, seeds, unsorted)
         let pages = planReplies([z04, z58, listConcat(z04, z58), all11], 11, [true, true, true, false])
         let checks = listConcat(order, listAppend(checkPlanRows(plan, anchors), wroteNothing))
         checkPlan(plan, pages, "5 + 5 + 10 + 11 rows; z5x sorts between z5 and z6 by characters alone",

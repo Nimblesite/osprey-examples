@@ -250,7 +250,7 @@ module WhatIfValidateCases {
     /// missing id answers the typed NotFound wherever validation passes.
     export fn updateItemFixesCase() = {
         checkFixSamples(TodoHarness::pair(), [
-            fixSample("a fitting edit updates in all four branches", editItem(1, "Milk", true), fixAll(updatedOk())),
+            fixSample("a fitting edit updates in all four branches", milkDone(true), fixAll(updatedOk())),
             fixSample("a valid edit for a missing item is NotFound everywhere",
             editItem(99, "Milk", false), fixAll(missingRow("TodoItem", 99))),
             fixSample("only the cut fix validates, and it updates the found item",
@@ -353,7 +353,7 @@ module WhatIfValidateCases {
     export fn abandonedBranchEventsCase() = {
         checkStandardFixes([
             fixSample("all four branches complete item 1 and none publishes",
-                editItem(1, "Milk", true), fixAll(updatedOk())),
+                milkDone(true), fixAll(updatedOk())),
             fixSample("the cut branch completes and rolls back; the others never reach the item",
             editItem(1, retryWide(201), true), fixOnlyCut(updatedOk())),
             fixSample("item 2's completion is rewound in every branch too",

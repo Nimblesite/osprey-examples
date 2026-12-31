@@ -53,11 +53,14 @@ module RenderTests {
             "          " + TerminalUi::dim("live HTTPS  -  api.github.com  -  press q to quit"))
     }
 
+    /// The GitHub reply every repository screen is drawn from.
+    export fn reposJson() = "[{\"name\":\"osprey\",\"stargazers_count\":420,\"language\":\"Osprey\"},{\"name\":\"deslop\",\"stargazers_count\":99,\"language\":\"Rust\"}]"
+
     fn chosen(text) = "  " + TerminalUi::cyan(">") + " " + TerminalUi::invert(" " + text + " ")
 
     /// The repository list: the chosen row is inverted, every other row is plain, in order.
     export fn repoRowsCase() = {
-        let doc = jsonParse("[{\"name\":\"osprey\",\"stargazers_count\":420,\"language\":\"Osprey\"},{\"name\":\"deslop\",\"stargazers_count\":99,\"language\":\"Rust\"}]") ?: 0
+        let doc = jsonParse(reposJson()) ?: 0
         let plain = fn(name, stars, lang) =>
             "    " + TerminalUi::bold(padTo(name, 20)) + TerminalUi::yellow("* " + padTo(stars, 7)) + TerminalUi::dim(lang)
         let lit = fn(name, stars, lang) => chosen(padTo(name, 20) + "* " + padTo(stars, 7) + lang)
@@ -77,11 +80,14 @@ module RenderTests {
         fn(index) => match index == sel { true => chosenFile(index) false => fileRow(index) }), [""])
     fn fileRow(index) = "    · " + padTo("f${index}", 34) + TerminalUi::dim("${satAdd(index, 100)} B")
 
+    /// A screen's title line: the coloured heading, the name, then the dim rest.
+    fn titleLine(heading, name, rest) = "  " + TerminalUi::bold(heading) + TerminalUi::green(name) + TerminalUi::dim(rest)
+
     /// The file list: a directory row, a file row, the chosen row, and the 22-row window around the cursor.
     export fn treeRowsCase() = {
         let small = Browser::treeScreen(view(3, 1))
         rowsFrom(small, 4, ["    \e[1;34m▸ " + padTo("f0", 34) + "\e[0m" + TerminalUi::dim(""), chosenFile(1), fileRow(2), ""])
-        expect(lineOf(small, 1), "  " + TerminalUi::bold(TerminalUi::cyan("FILES  ")) + TerminalUi::green("osprey") + TerminalUi::dim("/src"))
+        expect(lineOf(small, 1), titleLine(TerminalUi::cyan("FILES  "), "osprey", "/src"))
         rowsFrom(Browser::treeScreen(view(40, 20)), 4, window(9, 30, 20))
         rowsFrom(Browser::treeScreen(view(30, 29)), 4, window(8, 29, 29))
     }
@@ -96,6 +102,6 @@ module RenderTests {
         expect(contains(cut, "Z"), false)
         expect(contains(kept, "Q"), false)
         expect(contains(cut, "Q"), false)
-        expect(lineOf(kept, 1), "  " + TerminalUi::bold(TerminalUi::magenta("CODE  ")) + TerminalUi::green("a.osp") + TerminalUi::dim("   (3000 bytes, live raw)"))
+        expect(lineOf(kept, 1), titleLine(TerminalUi::magenta("CODE  "), "a.osp", "   (3000 bytes, live raw)"))
     }
 }

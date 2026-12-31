@@ -116,6 +116,6 @@ module WhatIfPlanListsCases {
             structuralEquals(plan.lists, store.lists)
         ]
         checkWholePlan(plan, rows, "no sign-in needed to plan pages; four answers, store untouched", anonymousTitles,
-            idBranches, listConcat(checkPlanRows(plan, anchors), storeChecks))
+            idBranches, anchors, storeChecks)
     }
 }

@@ -70,7 +70,7 @@ module ListsCases {
 
     /// PurgeTodoLists drops every list; its answer is the count.
     export fn purgeClearsEverythingCase() = {
-        TodoHarness::adminAnswers(TodoHarness::seeded(authzTwoLists(), [TodoHarness::seedItem(1, 1, "Milk", false)]), PurgeTodoLists, purgedCount(2))
+        TodoHarness::adminAnswers(milkInTwoLists(), PurgeTodoLists, purgedCount(2))
         TodoHarness::adminAnswers(TodoHarness::empty(), GetTodos, todosView([]))
     }
 }

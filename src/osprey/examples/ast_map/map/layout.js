@@ -34,11 +34,16 @@ const Layout = (() => {
     }
   }
 
+  // The step from `a` to `b` and its length, never zero.
+  function between(a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    return { dx, dy, d: Math.hypot(dx, dy) || 1 };
+  }
+
   function spring(item, alpha) {
     const p = item.parent;
-    const dx = item.x - p.x;
-    const dy = item.y - p.y;
-    const d = Math.hypot(dx, dy) || 1;
+    const { dx, dy, d } = between(p, item);
     const pull = ((d - (REST[item.kind] + item.r + p.r)) / d) * 0.12 * alpha;
     item.vx -= dx * pull;
     item.vy -= dy * pull;
@@ -46,9 +51,7 @@ const Layout = (() => {
   }
 
   function repel(a, b, alpha) {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const d = Math.hypot(dx, dy) || 1;
+    const { dx, dy, d } = between(a, b);
     const gap = a.r + b.r + (a.parent === b.parent ? 30 : 44);
     if (d > gap * 3) return;
     const push = ((d < gap ? 1.4 : 0.25) * gap * gap * alpha) / (d * d * 6);

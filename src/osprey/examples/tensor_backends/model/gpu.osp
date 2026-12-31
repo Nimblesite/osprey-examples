@@ -15,30 +15,26 @@ module Gpu {
 
     fn backendError(fault) = Error { message: "${fault.operation}: ${fault.message}" }
 
+    /// `work`, or the device's fault as text.
+    fn onDevice(work) = {
+        handle GpuBackend { fail fault => backendError(fault) }
+        work()
+    }
+
     /// Runs `work` with every `Tensor` operation answered on GPU buffers.
     export fn onGpu(work) = {
         handle static Tensor<GpuBuffer<float32>> {
-            build n f => {
-                handle GpuBackend { fail fault => backendError(fault) }
-                andThen(answered(gpuIota(n)), fn(indices) => answered(gpuMap(indices, f)))
-            }
+            build n f => onDevice(fn() => andThen(answered(gpuIota(n)), fn(indices) => answered(gpuMap(indices, f))))
             get b i => gpuGet(b, i) ?: toFloat32(0.0)
             length b => gpuLength(b)
-            zipWith a b f => {
-                handle GpuBackend { fail fault => backendError(fault) }
-                answered(gpuZipWith(a, b, f))
-            }
-            reduce b seed f => {
-                handle GpuBackend { fail fault => backendError(fault) }
-                answered(gpuFold(b, seed, f))
-            }
-            indexOf b x => {
-                handle GpuBackend { fail fault => backendError(fault) }
+            zipWith a b f => onDevice(fn() => answered(gpuZipWith(a, b, f)))
+            reduce b seed f => onDevice(fn() => answered(gpuFold(b, seed, f)))
+            indexOf b x => onDevice(fn() => {
                 let size = gpuLength(b)
                 let hits = andThen(answered(gpuIota(size)), fn(indices) => answered(gpuMap(indices, fn(i) =>
                     hit(gpuGet(b, i) ?: toFloat32(0.0), x, i, size))))
                 andThen(hits, fn(values) => answered(gpuFold(values, size, minI)))
-            }
+            })
             matMul a b rows inner cols => answered(gpuMatMul(a, b, rows, inner, cols))
             fromList xs => answered(toGpu(xs))
             load path name => answered(gpuLoadTensor(path, name))

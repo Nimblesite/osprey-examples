@@ -4,9 +4,8 @@
 // and body, and the lines the server logs for each request and each domain event.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { once } from "node:events";
-import { call, listening } from "./http-journey.mjs";
+import { call, compiledServer, listening } from "./http-journey.mjs";
 
 const PORT = 8080;
 const LISTS = "/api/TodoLists";
@@ -98,9 +97,7 @@ function answered(reply, status, answer, location, label) {
 }
 
 async function runMemory(memory) {
-  const bin = process.env[`CLEANARCH_BIN_${memory.toUpperCase()}`];
-  assert.ok(bin && existsSync(bin), `set CLEANARCH_BIN_${memory.toUpperCase()} to the compiled server`);
-  const server = spawn(bin, [], { stdio: ["ignore", "pipe", "ignore"] });
+  const server = spawn(compiledServer("CLEANARCH", memory), [], { stdio: ["ignore", "pipe", "ignore"] });
   let printed = "";
   server.stdout.on("data", (chunk) => { printed += chunk; });
   try {

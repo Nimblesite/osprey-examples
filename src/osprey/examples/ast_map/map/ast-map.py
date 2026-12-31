@@ -374,23 +374,31 @@ def proof_json(p):
     return f"{{\"flavor\":{quoted(p.probe.id)},\"ok\":{'true' if p.ok else 'false'},\"code\":{quoted(code)},\"note\":{quoted(p.note)}}}"
 
 
+def entry_ids(spec, role, owner):
+    return mapList(filterList(spec.entries, lambda e: e.role == role and e.owner == owner), lambda e: e.id)
+
+
+def rule_patterns(spec, concept, mark):
+    return mapList(filterList(spec.rules, lambda r: r.home == concept and r.mark == mark), lambda r: r.pattern)
+
+
 def tag(spec, concept):
-    return word(mapList(filterList(spec.entries, lambda e: e.role == "tag" and e.owner == concept), lambda e: e.id), 0)
+    return word(entry_ids(spec, "tag", concept), 0)
 
 
 def status(spec, nodes, concept):
     """native: a live Osprey node exists; lowered: other Osprey nodes carry it; missing: neither."""
-    dead = mapList(filterList(spec.rules, lambda r: r.home == concept and r.mark == "!"), lambda r: r.pattern)
+    dead = rule_patterns(spec, concept, "!")
     live = filterList(nodes, lambda n: n.lang == "osprey" and n.topic == concept and not listContains(dead, n.unit.key))
-    lowered = len(filterList(spec.rules, lambda r: r.home == concept and r.mark == "~")) > 0
+    lowered = len(rule_patterns(spec, concept, "~")) > 0
     return "native" if len(live) > 0 else ("lowered" if lowered else "missing")
 
 
 def concept_json(spec, nodes, found, c):
-    via = filterList(spec.rules, lambda r: r.home == c.id and r.mark == "~")
-    dead = filterList(spec.rules, lambda r: r.home == c.id and r.mark == "!")
+    via = rule_patterns(spec, c.id, "~")
+    dead = rule_patterns(spec, c.id, "!")
     mine = filterList(found, lambda p: p.probe.owner == c.id)
-    return f"{{\"id\":{quoted(c.id)},\"f\":{quoted(c.owner)},\"title\":{quoted(c.body)},\"tag\":{quoted(tag(spec, c.id))},\"status\":{quoted(status(spec, nodes, c.id))},\"via\":[{join(mapList(via, lambda r: quoted(r.pattern)), ',')}],\"dead\":[{join(mapList(dead, lambda r: quoted(r.pattern)), ',')}],\"probes\":[{join(mapList(mine, proof_json), ',')}]}}"
+    return f"{{\"id\":{quoted(c.id)},\"f\":{quoted(c.owner)},\"title\":{quoted(c.body)},\"tag\":{quoted(tag(spec, c.id))},\"status\":{quoted(status(spec, nodes, c.id))},\"via\":[{join(mapList(via, quoted), ',')}],\"dead\":[{join(mapList(dead, quoted), ',')}],\"probes\":[{join(mapList(mine, proof_json), ',')}]}}"
 
 
 def feature_json(spec, f):
@@ -430,7 +438,7 @@ def shape_table(nodes):
 
 
 def cell(spec, nodes, feature, lang):
-    concepts = mapList(filterList(spec.entries, lambda e: e.role == "concept" and e.owner == feature), lambda e: e.id)
+    concepts = entry_ids(spec, "concept", feature)
     mine = filterList(nodes, lambda n: n.lang == lang and listContains(concepts, n.topic))
     return "" if len(mine) == 0 else f"{len(mine)} / {foldList(mine, 0, lambda acc, n: acc + n.unit.loc)}"
 

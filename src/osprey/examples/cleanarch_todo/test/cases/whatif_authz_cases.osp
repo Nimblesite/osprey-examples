@@ -50,7 +50,7 @@ fn authzPageView(listId, items, pageNumber, pageSize) = {
 /// colour, and the lists by title with each one's items nested by title.
 fn authzGetTodosView(lists, items) = TodosView {
     priorities: priorityLookup(),
-    colours: mapList(TodoDomain::supportedColours(), fn(code) => ColourChoice { code: code, name: TodoDomain::colourName(code) }),
+    colours: colourLookup(),
     lists: mapList(listSortBy(lists, TodoDomain::byListTitle), fn(list) => ListView {
         id: list.id, title: list.title, colour: list.colour,
         items: mapList(authzRows(list.id, items), TodoItems::itemView)
@@ -84,6 +84,7 @@ fn noEvents(run) = length(run.events) == 0
 
 /// The run's lists / items are exactly the two seeded lists / three seeded items.
 fn authzListsKept(run) = structuralEquals(run.lists, authzTwoLists())
+fn authzCitiesKept(run) = structuralEquals(authzTitlesOf(run.lists), ["City1", "City2", "City3", "City4", "City5"])
 fn authzItemsKept(run) = structuralEquals(run.items, authzThreeItems())
 
 /// The run came back with three branch answers.
@@ -130,12 +131,16 @@ fn authzAsserting(seeds, principal, request, answer) = {
     report
 }
 
+/// The anonymous branch was refused and both signed-in branches read `view`.
+fn authzExpectView(run, view) =
+    expect(run.settled, [authzUnauthorized(), Success { value: view }, Success { value: view }])
+
 /// The GetTodos what-if over the standard seeds: the anonymous branch is
 /// refused, and both signed-in branches read the identical view.
 fn authzReadsTodos() = {
     let reads = authzAcrossPair(TodoHarness::anonymous(), GetTodos)
     let view = authzGetTodosView(authzTwoLists(), authzThreeItems())
-    expect(reads.settled, [authzUnauthorized(), Success { value: view }, Success { value: view }])
+    authzExpectView(reads, view)
     { reads: reads, view: view }
 }
 
@@ -155,7 +160,7 @@ let startInertWhy = "the start principal changes nothing"
 /// The eight requests with no access rule, each valid against two lists and three items.
 fn authzUnguardedRequests() = [
     newList("Travel", "#5C6BC0"), editList(2, "Budget", "#4CAF50"), dropList(2),
-    newItem(1, "Dentist"), editItem(1, "Milk", true), authzDetail(1, 2),
+    newItem(1, "Dentist"), milkDone(true), authzDetail(1, 2),
     dropItem(3), itemQuery(1, 1, 5)
 ]
 
@@ -302,7 +307,7 @@ module WhatIfAuthzCases {
         let bare = authzAsAdmin([], [], GetTodos)
         let bareView = authzGetTodosView([], [])
         // An empty store answers the same lookups with no lists.
-        expect(bare.settled, [authzUnauthorized(), Success { value: bareView }, Success { value: bareView }])
+        authzExpectView(bare, bareView)
         authzChecks("two shapes x three branches; the view is title-sorted with nested items", [reads, bare], [
             answeredThree(reads), length(reads.items) == 3, answeredThree(bare),
             authzListsKept(reads),
@@ -354,11 +359,11 @@ module WhatIfAuthzCases {
     /// event a false->true flip raises is undone with the branch, so `events`
     /// stays empty, and a missing item answers the typed NotFound fault.
     export fn whoMayCompleteItemCase() = {
-        let flip = authzAcrossPair(TodoHarness::anonymous(), editItem(1, "Milk", true))
+        let flip = authzAcrossPair(TodoHarness::anonymous(), milkDone(true))
         let doneSeeds = [TodoHarness::seedItem(1, 1, "Milk", true)]
         let doneList = [TodoHarness::seedList(1, "Shopping", "#78909C")]
-        let again = authzAsUser(doneList, doneSeeds, editItem(1, "Milk", true))
-        let down = authzAsAdmin(doneList, doneSeeds, editItem(1, "Milk", false))
+        let again = authzAsUser(doneList, doneSeeds, milkDone(true))
+        let down = authzAsAdmin(doneList, doneSeeds, milkDone(false))
         let idle = authzAcrossPair(TodoHarness::anonymous(), editItem(3, "Tax", false))
         let missing = authzAcrossPair(TodoHarness::user(), editItem(99, "Milk", true))
         let noItem = missingRow("TodoItem", 99)

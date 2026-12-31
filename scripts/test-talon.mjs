@@ -4,11 +4,11 @@
 // the balance and one cent more, an escaped owner, the preflight, the 50-row activity cap and the hit count.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { call, freePort, listening } from "./http-journey.mjs";
+import { call, compiledServer, freePort, listening } from "./http-journey.mjs";
 
 const TOUR_REQUESTS = 12;
 const ACTIVITY_CAP = 50;
@@ -103,8 +103,7 @@ async function activity(memory, port) {
 }
 
 async function runMemory(memory) {
-  const bin = process.env[`TALON_BIN_${memory.toUpperCase()}`];
-  assert.ok(bin && existsSync(bin), `set TALON_BIN_${memory.toUpperCase()} to the compiled server`);
+  const bin = compiledServer("TALON", memory);
   const dir = mkdtempSync(path.join(tmpdir(), "talon-"));
   const hold = path.join(dir, "hold");
   const port = await freePort();

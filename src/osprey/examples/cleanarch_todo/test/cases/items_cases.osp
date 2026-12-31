@@ -25,7 +25,6 @@ module ItemsCases {
     /// Completing an item raises TodoItemCompletedEvent exactly once;
     /// un-completing raises nothing; completing again raises again.
     export fn completionEventCase() = {
-        let lists = [TodoHarness::seedList(1, "Shopping", "#78909C")]
         let completed = [TodoItemCompleted { itemId: 1, listId: 1, title: "Milk" }]
         let flips = [
             { seeded: false, done: true, events: completed },
@@ -33,9 +32,7 @@ module ItemsCases {
             { seeded: false, done: true, events: completed }
         ]
         forEachList(flips, fn(flip) => {
-            let run = TodoHarness::adminAsks(TodoHarness::seeded(lists, [
-                TodoHarness::seedItem(1, 1, "Milk", flip.seeded)
-            ]), editItem(1, "Milk", flip.done))
+            let run = TodoHarness::adminAsks(TodoHarness::milkStore(flip.seeded), milkDone(flip.done))
             expect(run.settled, updatedOk())
             expect(run.events, flip.events)
         })

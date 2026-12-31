@@ -21,10 +21,11 @@ static uint64_t digest = FNV_OFFSET;
 
 static void fold(int64_t n) { digest = (digest ^ (uint64_t)n) * FNV_PRIME; }
 
-static void record(int64_t slot, int64_t value) {
+static int64_t record(void *win, int64_t slot, int64_t value, float unit) {
   fold(slot);
   fold(value);
   pushed++;
+  return osp_gfx_slot_store(win, slot, value, unit);
 }
 
 void *osp_gfx_open(int64_t width, int64_t height, int64_t scale, const char *title, const char *shader,
@@ -36,13 +37,11 @@ void *osp_gfx_open(int64_t width, int64_t height, int64_t scale, const char *tit
 }
 
 int64_t osp_gfx_set(void *win, int64_t slot, int64_t value) {
-  record(slot, value);
-  return osp_gfx_slot_store(win, slot, value, OSP_GFX_FIXED_ONE);
+  return record(win, slot, value, OSP_GFX_FIXED_ONE);
 }
 
 int64_t osp_gfx_set_milli(void *win, int64_t slot, int64_t thousandths) {
-  record(slot, thousandths);
-  return osp_gfx_slot_store(win, slot, thousandths, OSP_GFX_MILLI_ONE);
+  return record(win, slot, thousandths, OSP_GFX_MILLI_ONE);
 }
 
 int64_t osp_gfx_draw(void *win) {

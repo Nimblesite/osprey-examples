@@ -28,8 +28,7 @@ module WhatIfCases {
     /// anonymous party, a user and the administrator. Each branch answers for
     /// its own principal, and the administrator's purge is undone.
     export fn whoMayPurgeCase() = {
-        let probe = authzAcrossPair(TodoHarness::anonymous(), PurgeTodoLists)
-        expect(probe.settled, guardPurgeLadder(2))
+        let probe = guardPurgeProbed(TodoHarness::anonymous())
         checkAll("three cases; the purge that ran is rolled back", [
             probe.readings == 7,
             retryTitlesAre(probe, seedTitles),
@@ -52,7 +51,7 @@ module WhatIfCases {
             retryTitlesAre(creates, seedTitles),
             creates.readings == 7
         ])
-        let completes = authzAsserting(TodoHarness::pair(), TodoHarness::anonymous(), editItem(1, "Milk", true), updatedOk())
+        let completes = authzAsserting(TodoHarness::pair(), TodoHarness::anonymous(), milkDone(true), updatedOk())
         checkAll("three completions ran and none published or persisted", [
             length(completes.events) == 0,
             structuralEquals(completes.items, authzThreeItems()),
@@ -112,22 +111,14 @@ module WhatIfCases {
     /// transaction handler re-runs the request. The lost
     /// attempt's write is gone and the retried write lands exactly once.
     export fn retryAfterConflictCase() = {
-        let ask = newList("Mine", "")
-        let calm = retryBareAsked([], ask)
-        let once = retryBareAsked(loneRival, ask)
-        let twice = retryBareAsked(twoNamedRivals, ask)
-        TodoHarness::settledAs([
-            settledId(calm, 1),
-            settledId(once, 2),
-            settledId(twice, 3)
-        ])
+        let runs = retryBareLadder()
         checkAll("one, two and three attempts; each lost write and its id rolled back", [
-            retryTitlesAre(calm, ["Mine"]),
-            retryTitlesAre(once, ["Rival", "Mine"]),
-            retryTitlesAre(twice, ["Rival", "Other", "Mine"]),
-            calm.readings == 3,
-            once.readings == 3,
-            twice.readings == 3
+            retryTitlesAre(runs.none, ["Mine"]),
+            retryTitlesAre(runs.one, ["Rival", "Mine"]),
+            retryTitlesAre(runs.two, ["Rival", "Other", "Mine"]),
+            runs.none.readings == 3,
+            runs.one.readings == 3,
+            runs.two.readings == 3
         ])
     }
 
@@ -146,7 +137,7 @@ module WhatIfCases {
     /// A retried completion publishes its event once: the lost attempt's
     /// event is rewound before the request re-runs.
     export fn retryPublishesOnceCase() = {
-        let ask = editItem(1, "Milk", true)
+        let ask = milkDone(true)
         let seeds = TodoHarness::milkStore(false)
         let retried = TodoHarness::contested(loneRival, seeds, ask)
         let lost = TodoHarness::contested(namedRivals, seeds, ask)

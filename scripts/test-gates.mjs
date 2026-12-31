@@ -163,6 +163,35 @@ test("the local coverage gate refuses a threshold below main's, and works withou
   });
 });
 
+test("the duplication gate fails above the cap in .deslop.toml [REPO-DUPLICATION]", () => {
+  withTempDir("deslop-gate-", (dir) => {
+    copyFileSync(path.join(root, ".deslop.toml"), path.join(dir, ".deslop.toml"));
+    const gate = () => spawnSync(path.join(root, "target/bin/deslop"), [".", "--nohtml", "--nojson", "--output", "target/report"], { cwd: dir, encoding: "utf8" });
+    const source = readFileSync(path.join(here, "coverage.mjs"), "utf8");
+    writeFileSync(path.join(dir, "one.mjs"), source);
+    assert.equal(gate().status, 0, "one copy passes");
+    writeFileSync(path.join(dir, "two.mjs"), source);
+    assert.equal(gate().status, 3, "a second copy fails");
+  });
+});
+
+test("lint refuses a pinned Deslop older than its latest release [REPO-DUPLICATION]", () => {
+  withTempDir("deslop-pin-", (dir) => {
+    const pinned = readFileSync(path.join(here, "install-deslop.sh"), "utf8").match(/^version=(.+)$/m)[1];
+    const check = (reply) => {
+      writeFileSync(path.join(dir, "curl"), `#!/bin/sh\n${reply}\n`, { mode: 0o755 });
+      return spawnSync(path.join(here, "install-deslop.sh"), ["--check-latest"], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` }, encoding: "utf8" });
+    };
+    const latest = (version) => check(`printf %s https://github.com/Nimblesite/Deslop/releases/tag/v${version}`);
+    assert.equal(latest(pinned).status, 0);
+    const behind = latest("999.0.0");
+    assert.equal(behind.status, 1);
+    assert.match(behind.stderr, new RegExp(`Deslop v${pinned} but v999\\.0\\.0 is out`));
+    assert.notEqual(check("exit 22").status, 0, "a failed lookup is not a pass");
+  });
+  assert.match(readFileSync(path.join(here, "lint.sh"), "utf8"), /^scripts\/install-deslop\.sh --check-latest$/m);
+});
+
 /** Run one function of .devcontainer/setup.sh under `set -euo pipefail` with `stubs` defined over its
  * helpers and each path in `moved` replaced, so an installed tool is neither found nor touched. */
 function runSetup(name, stubs, call = name, moved = {}) {

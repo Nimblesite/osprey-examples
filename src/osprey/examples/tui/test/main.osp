@@ -9,12 +9,11 @@ import prop::{Gen, GenCollections}
 import prop_assert::PropAssert
 
 module TuiTests {
-    fn reposJson() = "[{\"name\":\"osprey\",\"stargazers_count\":420,\"language\":\"Osprey\"},{\"name\":\"deslop\",\"stargazers_count\":99,\"language\":\"Rust\"}]"
     fn rootTreeJson() = "[{\"name\":\"src\",\"type\":\"dir\",\"size\":0,\"path\":\"src\"},{\"name\":\"README.md\",\"type\":\"file\",\"size\":128,\"path\":\"README.md\"}]"
     fn srcTreeJson() = "[{\"name\":\"main.osp\",\"type\":\"file\",\"size\":64,\"path\":\"src/main.osp\"}]"
 
     fn mockFetch(path) = match path {
-        "/users/MelbourneDeveloper/repos?per_page=30&sort=updated" => Success { value: reposJson() }
+        "/users/MelbourneDeveloper/repos?per_page=30&sort=updated" => Success { value: RenderTests::reposJson() }
         "/repos/MelbourneDeveloper/osprey/contents" => Success { value: rootTreeJson() }
         "/repos/MelbourneDeveloper/osprey/contents/src" => Success { value: srcTreeJson() }
         "/repos/MelbourneDeveloper/deslop/contents" => Error { message: "404 not found" }

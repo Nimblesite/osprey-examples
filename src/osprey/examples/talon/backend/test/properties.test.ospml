@@ -48,6 +48,9 @@ module PropertyCases
             _freed = jsonFree doc ?: 0
             ok
 
+    (** A NUL left as the escape `\u0000`, never as a raw byte. *)
+    nulEscaped text = contains text "\\u0000" && contains text "\0" == false
+
     (** Typed JSON encoder always produces valid JSON: text without NUL parses
         back to itself; a NUL leaves as `\u0000`, never as a raw byte (the
         runtime's own parser refuses that escape, so it is checked as text). *)
@@ -56,7 +59,7 @@ module PropertyCases
     jsonRoundtrips text =
         encoded = Json::obj (Json::strField "v" text)
         match contains text "\0"
-            true => contains encoded "\\u0000" && contains encoded "\0" == false
+            true => nulEscaped encoded
             false => parsesBackTo text encoded
 
     (** An account's document carries its cents and its formatted balance. An
@@ -66,7 +69,7 @@ module PropertyCases
         doc = Accounts::json (Account(id = t.first, owner = t.second, balance = t.third))
         shown = Money::show (Money::fromCents t.third)
         match contains t.second "\0"
-            true => contains doc "\\u0000" && contains doc "\0" == false && contains doc "\"cents\":${t.third}," && contains doc "\"balance\":\"${shown}\"}"
+            true => nulEscaped doc && contains doc "\"cents\":${t.third}," && contains doc "\"balance\":\"${shown}\"}"
             false => accountParses (doc, t.third, shown)
 
     accountParses (doc, cents, shown) = parsedAnd doc (\parsed =>
@@ -87,35 +90,36 @@ module PropertyCases
         credited : int
         debited : int
 
-    applyOp (st, op) = match op
-        DepositA amt => match Accounts::movable amt
-            true => LedgerState(a = satAdd (st.a, amt), b = st.b, credited = satAdd (st.credited, amt), debited = st.debited)
-            false => st
-        DepositB amt => match Accounts::movable amt
-            true => LedgerState(a = st.a, b = satAdd (st.b, amt), credited = satAdd (st.credited, amt), debited = st.debited)
-            false => st
-        DebitA amt => match Accounts::movable amt && st.a >= amt
-            true => LedgerState(a = satSub (st.a, amt), b = st.b, credited = st.credited, debited = satAdd (st.debited, amt))
-            false => st
-        TransferAB amt => match Accounts::movable amt && st.a >= amt
-            true => LedgerState(a = satSub (st.a, amt), b = satAdd (st.b, amt), credited = st.credited, debited = st.debited)
-            false => st
-        TransferBA amt => match Accounts::movable amt && st.b >= amt
-            true => LedgerState(a = satAdd (st.a, amt), b = satSub (st.b, amt), credited = st.credited, debited = st.debited)
+    (** `st` after `amt` moves by each field's sign, or `st` itself when the
+        amount is not movable or an account would go below zero. *)
+    post (st, amt, sign) =
+        next = LedgerState(a = satAdd (st.a, satMul (sign.a, amt)), b = satAdd (st.b, satMul (sign.b, amt)), credited = satAdd (st.credited, satMul (sign.credited, amt)), debited = satAdd (st.debited, satMul (sign.debited, amt)))
+        match Accounts::movable amt && next.a >= 0 && next.b >= 0
+            true => next
             false => st
 
+    applyOp (st, op) = match op
+        DepositA amt => post (st, amt, LedgerState(a = 1, b = 0, credited = 1, debited = 0))
+        DepositB amt => post (st, amt, LedgerState(a = 0, b = 1, credited = 1, debited = 0))
+        DebitA amt => post (st, amt, LedgerState(a = -1, b = 0, credited = 0, debited = 1))
+        TransferAB amt => post (st, amt, LedgerState(a = -1, b = 1, credited = 0, debited = 0))
+        TransferBA amt => post (st, amt, LedgerState(a = 1, b = -1, credited = 0, debited = 0))
+
+    (** The planted bug: a covered transfer lands without leaving its source. *)
     buggyTransfer (st, op) = match op
-        TransferAB amt => match Accounts::movable amt && st.a >= amt
-            true => LedgerState(a = st.a, b = satAdd (st.b, amt), credited = st.credited, debited = st.debited)
+        TransferAB amt => match st.a >= amt
+            true => post (st, amt, LedgerState(a = 0, b = 1, credited = 0, debited = 0))
             false => st
         _ => applyOp (st, op)
 
+    amountOp build = Gen::map (Gen::intIn (-50, 500), build)
+
     opGen () = GenCollections::oneOf [
-        Gen::map (Gen::intIn (-50, 500), \x => DepositA x),
-        Gen::map (Gen::intIn (-50, 500), \x => DepositB x),
-        Gen::map (Gen::intIn (-50, 500), \x => DebitA x),
-        Gen::map (Gen::intIn (-50, 500), \x => TransferAB x),
-        Gen::map (Gen::intIn (-50, 500), \x => TransferBA x)]
+        amountOp (\x => DepositA x),
+        amountOp (\x => DepositB x),
+        amountOp (\x => DebitA x),
+        amountOp (\x => TransferAB x),
+        amountOp (\x => TransferBA x)]
 
     showOp op = match op
         DepositA n => "DepA(${n})"
@@ -129,10 +133,8 @@ module PropertyCases
 
     export ledgerConservationCase () =
         init = LedgerState(a = 1000, b = 500, credited = 0, debited = 0)
-        ok = expectPassed ("bank ledger conserves money and prevents overdrafts", Prop::checkModel (
-            cfg (), 12, init, init, opGen (), applyOp, applyOp,
-            \(m, s) => m.a == s.a && m.b == s.b && conservesMoney (1500, s), showOp))
-        planted = expectFalsified ("planted bug: transfer that creates money is caught", Prop::checkModel (
-            cfg (), 12, init, init, opGen (), applyOp, buggyTransfer,
-            \(m, s) => m.a == s.a && m.b == s.b && conservesMoney (1500, s), showOp))
+        modelled = \step => Prop::checkModel (cfg (), 12, init, init, opGen (), applyOp, step,
+            \(m, s) => m.a == s.a && m.b == s.b && conservesMoney (1500, s), showOp)
+        ok = expectPassed ("bank ledger conserves money and prevents overdrafts", modelled applyOp)
+        planted = expectFalsified ("planted bug: transfer that creates money is caught", modelled buggyTransfer)
         both (ok, planted)
