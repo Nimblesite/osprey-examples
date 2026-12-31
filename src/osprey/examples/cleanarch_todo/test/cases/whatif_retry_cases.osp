@@ -74,13 +74,13 @@ fn retryItemIds(items) = mapList(items, fn(item) => item.id)
 fn storedAre(rows, pick, expected) = structuralEquals(mapList(rows, pick), expected)
 
 /// A run's stored list titles / ids / colours and item ids, in stored order.
-fn retryTitlesAre(run, titles) = storedAre(run.lists, fn(list: TodoList) => list.title, titles)
-fn retryIdsAre(run, ids) = storedAre(run.lists, fn(list: TodoList) => list.id, ids)
+fn retryTitlesAre(run, titles) = storedAre(run.lists, fn(list) => list.title, titles)
+fn retryIdsAre(run, ids) = storedAre(run.lists, fn(list) => list.id, ids)
 
 /// A run's stored titles and ids together, in stored order.
 fn retryStoredAs(run, titles, ids) = retryTitlesAre(run, titles) && retryIdsAre(run, ids)
-fn retryColoursAre(run, colours) = storedAre(run.lists, fn(list: TodoList) => list.colour, colours)
-fn retryItemIdsAre(run, ids) = storedAre(run.items, fn(item: TodoItem) => item.id, ids)
+fn retryColoursAre(run, colours) = storedAre(run.lists, fn(list) => list.colour, colours)
+fn retryItemIdsAre(run, ids) = storedAre(run.items, fn(item) => item.id, ids)
 
 /// The run's stored list and item counts.
 fn retryStoreSize(run, lists, items) = length(run.lists) == lists && length(run.items) == items

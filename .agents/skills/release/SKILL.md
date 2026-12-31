@@ -11,7 +11,7 @@ Make these 7 steps your task list and tick each one only with its proof. Interru
 
 | Step | Do | Proof |
 | --- | --- | --- |
-| 1. PR | `/submit-pr`, and keep its lock `captain:osprey-examples` to step 7. Only the captain pushes | Every check green on the last commit, none pending or skipped, in 20 minutes or less ([CI-PHASES]) |
+| 1. PR | `scripts/osprey-version` behind `gh release view -R Nimblesite/osprey`? → `/bump-osprey` first. Then `/submit-pr`, and keep its lock `captain:osprey-examples` to step 7. Only the captain pushes | Every check green on the last commit, none pending or skipped, in 20 minutes or less ([CI-PHASES]) |
 | 2. Sign-offs | Every agent on this repository reviews the diff ([below](#sign-offs-release-sign-off)) | ≥ 2 `PASS` on the PR's last commit |
 | 3. Merge | `gh pr merge <pr> --squash --delete-branch`, `git checkout main`, `git pull --ff-only`. ❌ admin override | The merge commit on `main` |
 | 4. Review | `/release-review` of that commit against the last tag: every changed file | A verdict and the file list. Regression → branch, fix with a test, **back to step 1** |
