@@ -1,7 +1,8 @@
 // One loopback HTTP request and the wait for a spawned server to answer, shared by the live
 // server journeys (test-statefulhttp.mjs, test-talon.mjs, test-cleanarch.mjs) [EXAMPLES-SUITE]. Run on its own it
 // prints a free loopback port, which scripts/test.sh hands the CMS start check.
-import { realpathSync } from "node:fs";
+import assert from "node:assert/strict";
+import { existsSync, realpathSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,14 @@ export function call(port, method, target, body = "", contentType = "text/plain;
     req.on("error", reject);
     req.end(payload);
   });
+}
+
+/** The server scripts/test.sh compiled for `memory`, named in `<prefix>_BIN_<MEMORY>`. */
+export function compiledServer(prefix, memory) {
+  const name = `${prefix}_BIN_${memory.toUpperCase()}`;
+  const bin = process.env[name];
+  assert.ok(bin && existsSync(bin), `set ${name} to the compiled server`);
+  return bin;
 }
 
 /** The first reply `probe` accepts, retried until `server` answers or 10 seconds pass. */

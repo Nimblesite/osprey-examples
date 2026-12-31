@@ -40,8 +40,12 @@ module Api
 
     num body path = parseInt (field body path) ?: 0
 
-    load : int -> Account ! Ledger::Store
+    export load : int -> Account ! Ledger::Store
     load id = Account(id = id, owner = perform Ledger::Store.owner id, balance = perform Ledger::Store.balance id)
+
+    // The reply that shows one account.
+    accountReply : int -> int -> HttpResponse ! Ledger::Store
+    accountReply status id = json status (Accounts::json (load id))
 
     validAccount : int -> bool ! Ledger::Store
     validAccount id = id > 0 && id <= perform Ledger::Store.count ()
@@ -67,7 +71,7 @@ module Api
             true =>
                 id = perform Ledger::Store.open name
                 perform Audit.log "account #${id} opened for ${name}"
-                json 201 (Accounts::json (load id))
+                accountReply 201 id
 
     // The request behind every money movement: the account it moves from or
     // lands on, the amount and its note.
@@ -92,7 +96,7 @@ module Api
     // Audit a landed movement before reading the account for the response.
     landedAccount line id =
         perform Audit.log line
-        json 200 (Accounts::json (load id))
+        accountReply 200 id
 
     type AccountOperation = Deposit | Withdraw
 
@@ -109,16 +113,10 @@ module Api
         Deposit => "deposit to"
         Withdraw => "withdraw from"
 
-    onDeposit : string -> HttpResponse ! [Ledger::Store, Audit]
-    onDeposit body = accountMovement body Deposit
-
     // A credit is never refused: audit it and answer with the account as it stands.
     deposited m =
         _balance = perform Ledger::Store.credit m.account m.cents m.note
         landedAccount "deposit ${amount m} -> account #${m.account} (${m.note})" m.account
-
-    onWithdraw : string -> HttpResponse ! [Ledger::Store, Audit]
-    onWithdraw body = accountMovement body Withdraw
 
     // A debit the storage refuses is audited and answered as the 422 it earned.
     withdrawn m = match perform Ledger::Store.debit m.account m.cents m.note
@@ -161,8 +159,8 @@ module Api
             _ => json 404 noEndpoint
         "POST" => match path
             "/api/accounts" => onOpen body
-            "/api/deposit" => onDeposit body
-            "/api/withdraw" => onWithdraw body
+            "/api/deposit" => accountMovement body Deposit
+            "/api/withdraw" => accountMovement body Withdraw
             "/api/transfer" => onTransfer body
             _ => json 404 noEndpoint
         "OPTIONS" => preflight ()

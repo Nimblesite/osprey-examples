@@ -22,6 +22,7 @@ fn editList(id, title, colour) = UpdateList { edit: ListEdit { id: id, title: ti
 fn dropList(id) = DeleteList { id: id }
 fn newItem(listId, title) = CreateItem { item: NewItem { listId: listId, title: title } }
 fn editItem(id, title, done) = UpdateItem { edit: ItemEdit { id: id, title: title, done: done } }
+fn milkDone(done) = editItem(1, "Milk", done)
 fn dropItem(id) = DeleteItem { id: id }
 fn itemDetail(id, listId, priority, note) = UpdateItemDetail {
     detail: ItemDetail { id: id, listId: listId, priority: priority, note: note }
@@ -137,6 +138,9 @@ module TodoHarness {
             let title = listGet(titles, at) ?: ""
             seedItem(satAdd(first, at), listId, title, listContains(done, title))
         })
+
+    /// `count` items "T1".. in list 1, titled so title order is id order up to nine.
+    export fn numberedItems(count) = itemsFrom(1, 1, numbered("T", count), [])
 
     /// "T1".."Tn": `prefix` and the numbers 1..`count`.
     export fn numbered(prefix, count) =

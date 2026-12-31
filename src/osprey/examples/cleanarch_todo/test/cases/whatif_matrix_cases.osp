@@ -99,15 +99,16 @@ fn mxPurged(probe, at, count) = match mxAnswer(probe, at) {
     Success { value: _ } | Error { message: _ } => false
 }
 
+/// The run left exactly the rows of `store`.
+fn mxRowsKept(run, store) = [mxSame(run.lists, store.lists), mxSame(run.items, store.items)]
+
 /// [EXAMPLE-CLEANARCH-INV-ONESHOT] one answer per case, `readings` clock
 /// readings, and no case kept a write or an event.
-fn mxTraceless(probe, store, branches, readings) = [
+fn mxTraceless(probe, store, branches, readings) = listConcat(mxRowsKept(probe, store), [
     length(probe.settled) == branches,
     probe.readings == readings,
-    mxSame(probe.lists, store.lists),
-    mxSame(probe.items, store.items),
     length(probe.events) == 0
-]
+])
 
 /// The authorization probe of `ask` over `store`, against an independent run
 /// per principal, from every starting principal.
@@ -245,13 +246,11 @@ fn mxRetryChecks(store, ask, rivals) = {
         false => store
     }
     let alone = TodoHarness::rowsAfter(TodoHarness::admin(), 1, landed, ask)
-    [
+    listConcat(mxRowsKept(fought, alone), [
         mxSame(fought.settled, alone.settled),
-        mxSame(fought.lists, alone.lists),
-        mxSame(fought.items, alone.items),
         mxSame(fought.events, alone.events),
         fought.readings == 3
-    ]
+    ])
 }
 
 /// Assert `checks` holds exactly `count` checks and none fails ([TESTING-EQUALITY]).
@@ -327,18 +326,16 @@ module WhatIfMatrixCases {
         let checks = foldList(mxStores(), [], fn(all, store) => {
             let reads = mxAuthzProbe(TodoHarness::admin(), store, GetTodos)
             let purge = mxAuthzProbe(TodoHarness::admin(), store, PurgeTodoLists)
-            listConcat(all, [
+            listConcat(all, listConcat(mxRowsKept(purge, store), [
                 mxUnauthorized(reads, 0),
                 mxBranch(reads, 1) == mxBranch(reads, 2),
                 mxUnauthorized(purge, 0),
                 mxForbidden(purge, 1, "not in role"),
                 mxPurged(purge, 2, length(store.lists)),
-                mxSame(purge.lists, store.lists),
-                mxSame(purge.items, store.items),
                 purge.readings == 7,
                 reads.readings == 7,
                 length(purge.events) == 0
-            ])
+            ]))
         })
         mxReported(40, "access rules answer each principal over every store", checks)
     }

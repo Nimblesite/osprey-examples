@@ -34,8 +34,10 @@ module EdgeTodo {
     }
 
     fn routed(route, query, body) = match route {
-        [verb, "api", "TodoLists", ...tail] => group("TodoLists", listConcat([verb], tail), query, body)
-        [verb, "api", "TodoItems", ...tail] => group("TodoItems", listConcat([verb], tail), query, body)
+        [verb, "api", section, ...tail] => match section {
+            "TodoLists" | "TodoItems" => group(section, listConcat([verb], tail), query, body)
+            _ => missingRoute()
+        }
         _ => missingRoute()
     }
 

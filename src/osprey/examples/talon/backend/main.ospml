@@ -75,8 +75,7 @@ table : int -> int -> Unit ! Ledger::Store
 table id limit = match id < limit
     false => print "└────┴──────────────┴───────────┘"
     true =>
-        account = Account(id = id, owner = perform Ledger::Store.owner id, balance = perform Ledger::Store.balance id)
-        print (Accounts::row account)
+        print (Accounts::row (Api::load id))
         table (satAdd id 1) limit
 
 // `Api::Audit` is in the row because `handleRequest` is registered here: every

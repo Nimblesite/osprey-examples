@@ -90,11 +90,14 @@ module Browser {
         false => "    " + TerminalUi::bold(nameP) + TerminalUi::yellow("* " + starP) + TerminalUi::dim(lang)
     }
 
+    /// Repository `i`'s field `key`, padded to `n` cells.
+    fn column(doc, i, key, n) = pad(s: field(doc: doc, path: "[${i}].${key}"), n: n)
+
     fn rowText(doc, i, sel) = rowLine(
         i: i,
         sel: sel,
-        nameP: pad(s: field(doc: doc, path: "[${i}].name"), n: 20),
-        starP: pad(s: field(doc: doc, path: "[${i}].stargazers_count"), n: 7),
+        nameP: column(doc: doc, i: i, key: "name", n: 20),
+        starP: column(doc: doc, i: i, key: "stargazers_count", n: 7),
         lang: field(doc: doc, path: "[${i}].language"))
 
     fn rowFold(render, first, last, sel) =

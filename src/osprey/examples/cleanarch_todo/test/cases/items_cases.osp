@@ -15,6 +15,9 @@ fn row(id, title) = itemView(id, title, false)
 /// Two lists with an unfinished Milk in the first.
 fn milkInTwoLists() = TodoHarness::seeded(authzTwoLists(), [TodoHarness::seedItem(1, 1, "Milk", false)])
 
+/// Milk after its detail edit: moved to list 2, high priority, carrying `note`.
+fn movedMilk(note) = TodoItem { id: 1, listId: 2, title: "Milk", note: note, priority: LevelHigh, done: false }
+
 module ItemsCases {
     /// CreateTodoItem answers the id and validates the title.
     export fn createItemCase() = {
@@ -25,7 +28,6 @@ module ItemsCases {
     /// Completing an item raises TodoItemCompletedEvent exactly once;
     /// un-completing raises nothing; completing again raises again.
     export fn completionEventCase() = {
-        let lists = [TodoHarness::seedList(1, "Shopping", "#78909C")]
         let completed = [TodoItemCompleted { itemId: 1, listId: 1, title: "Milk" }]
         let flips = [
             { seeded: false, done: true, events: completed },
@@ -33,9 +35,7 @@ module ItemsCases {
             { seeded: false, done: true, events: completed }
         ]
         forEachList(flips, fn(flip) => {
-            let run = TodoHarness::adminAsks(TodoHarness::seeded(lists, [
-                TodoHarness::seedItem(1, 1, "Milk", flip.seeded)
-            ]), editItem(1, "Milk", flip.done))
+            let run = TodoHarness::adminAsks(TodoHarness::milkStore(flip.seeded), milkDone(flip.done))
             expect(run.settled, updatedOk())
             expect(run.events, flip.events)
         })
@@ -55,14 +55,7 @@ module ItemsCases {
     /// UpdateTodoItemDetail moves lists, sets the priority and the note.
     export fn detailCase() = {
         let after = TodoHarness::rowsAfter(TodoHarness::admin(), 0, milkInTwoLists(), itemDetail(1, 2, 3, "switch banks"))
-        expect(after.items, [TodoItem {
-            id: 1,
-            listId: 2,
-            title: "Milk",
-            note: "switch banks",
-            priority: LevelHigh,
-            done: false
-        } ])
+        expect(after.items, [movedMilk("switch banks")])
         expect(after.events, [])
     }
 

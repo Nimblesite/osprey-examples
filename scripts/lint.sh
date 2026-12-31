@@ -49,7 +49,8 @@ scripts/hollow-assertions.sh
 scripts/proof-guard.test.sh
 scripts/hollow-assertions.test.sh
 
-echo "==> Duplication (.deslop.toml) [REPO-DUPLICATION]"
+echo "==> Duplication (.deslop.toml), measured by Deslop's latest release as the editor does [REPO-DUPLICATION]"
+scripts/install-deslop.sh --check-latest
 [ "$(target/bin/deslop --version 2>/dev/null)" = "deslop $(sed -n 's/^version=//p' scripts/install-deslop.sh)" ] || scripts/install-deslop.sh target/bin
 target/bin/deslop . --nohtml --nojson --output target/deslop-report --log-to-console --log-level error --no-color
 

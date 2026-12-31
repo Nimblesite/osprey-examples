@@ -4,11 +4,21 @@
 namespace todo;
 
 
-/// The ids of the four items `retryFourItems` seeds.
+/// The ids of four seeded rows.
 let fourItemIds = [1, 2, 3, 4]
 
-/// The ids of the seven items `retrySevenItems` seeds.
+/// The ids of seven seeded rows.
 let sevenItemIds = [1, 2, 3, 4, 5, 6, 7]
+
+/// Two rivals landed beside the committed request; three kept the seeds and took ids 3 to 5.
+fn ladderStored(ladder) = retryStoredAs(ladder.twice, titlesAfterTwoRivals, fourItemIds)
+    && retryItemsKept(ladder.lost) && retryStoredAs(ladder.lost, titlesAfterThreeRivals, idsOneToFive)
+
+/// A refused request burnt no rival and kept every seeded row.
+fn refusedStored(run) = retryItemsKept(run) && retryStoredAs(run, seedTitles, firstTwoIds)
+
+/// The three seeded items and the created "Nails" in `listId`.
+fn withNails(listId) = listAppend(retryItems(), TodoHarness::seedItem(4, listId, "Nails", false))
 
 module WhatIfRetryItemsCases {
     /// CreateItem: rivals only burn list ids, so the item id is the seed
@@ -30,17 +40,12 @@ module WhatIfRetryItemsCases {
             settledId(orphan, 4),
             settledId(bare, 1)
         ])
-        let landed = listAppend(retryItems(),
-            TodoHarness::seedItem(4, 1, "Nails", false))
         retryChecks("item ids follow the seed count; lost rows are restored; refusals burn no rival", [
-            structuralEquals(calm.items, landed),
+            structuralEquals(calm.items, withNails(1)),
             retryTitlesAre(calm, seedTitles),
             retryItemIdsAre(twice, fourItemIds),
-            retryStoredAs(twice, titlesAfterTwoRivals, fourItemIds),
-            retryItemsKept(lost), retryIdsAre(lost, idsOneToFive),
-            retryItemsKept(empty), retryIdsAre(empty, [1, 2]),
-            structuralEquals(orphan.items, listAppend(retryItems(),
-                TodoHarness::seedItem(4, 42, "Nails", false))),
+            ladderStored(ladder), refusedStored(empty),
+            structuralEquals(orphan.items, withNails(42)),
             retryItemIdsAre(bare, [1]), retryIdsAre(bare, fourItemIds)
         ], [calm, twice, lost, empty, orphan, bare])
     }
@@ -60,21 +65,14 @@ module WhatIfRetryItemsCases {
         let moved = [
             TodoHarness::seedItem(2, 1, "Bread", false),
             TodoHarness::seedItem(3, 2, "Tax", false),
-            TodoItem { id: 1, listId: 2, title: "Milk", note: "weekly", priority: LevelHigh, done: false }
+            movedMilk("weekly")
         ]
         retryExpectMissing(missing, "TodoItem", 9)
         retryExpectUpdated(unknown)
         retryChecks("the detail re-lands once; refusals burn no rival and keep the seeds", [
-            structuralEquals(calm.items, moved), structuralEquals(twice.items, moved),
-            retryIdsAre(twice, fourItemIds),
-            retryTitlesAre(twice, titlesAfterTwoRivals),
-            retryItemsKept(lost), retryIdsAre(lost, idsOneToFive),
-            length(lost.lists) == 5,
-            retryItemsKept(missing), retryIdsAre(missing, [1, 2]),
-            structuralEquals(unknown.items, TodoHarness::itemsFrom(1, 1, ["Milk", "Bread", "Tax"], [])),
-            retryItemIdsAre(calm, [2, 3, 1]),
-            length(calm.items) == 3, length(unknown.items) == 3,
-            !retryDoneOf(calm.items, 1), !retryDoneOf(unknown.items, 3)
+            itemsStay([calm, twice], moved),
+            ladderStored(ladder), refusedStored(missing),
+            structuralEquals(unknown.items, TodoHarness::itemsFrom(1, 1, ["Milk", "Bread", "Tax"], []))
         ], [calm, twice, lost, missing, unknown])
     }
 
@@ -93,7 +91,7 @@ module WhatIfRetryItemsCases {
             retryIdsAre(runs.lost, idsOneToFive), length(runs.lost.lists) == 5,
             retryItemsKept(runs.missing), length(runs.missing.items) == 3,
             retryIdsAre(runs.missing, [1, 2])
-        ], [runs.calm, runs.one, runs.twice, runs.lost, runs.missing])
+        ], runs.all)
     }
 
     /// GetTodos under conflict: the committing attempt reads the seeds plus
@@ -115,18 +113,15 @@ module WhatIfRetryItemsCases {
         expect(busy.settled, todosView(withRivals))
         retryExpectGaveUp(lost)
         retryChecks("the view nests landed rivals in title order with their queue-order ids", listConcat([
-            retryTitlesAre(busy, ["Shopping", "Banking", "Zulu", "Alpha"]),
-            retryIdsAre(busy, fourItemIds),
+            retryStoredAs(busy, ["Shopping", "Banking", "Zulu", "Alpha"], fourItemIds),
             retryColoursAre(busy, ["#78909C", "#AB47BC", "#78909C", "#78909C"]),
             retryStoreSize(busy, 4, 3),
             retryItemIdsAre(busy, [1, 2, 3]), !retryDoneOf(busy.items, 2),
             retryTitlesAre(calm, seedTitles),
             retryIdsAre(calm, [1, 2]), retryStoreSize(calm, 2, 3),
-            retryTitlesAre(lost, ["Shopping", "Banking", "X", "Y", "Z"]),
-            retryIdsAre(lost, idsOneToFive),
+            retryStoredAs(lost, titlesAfterThreeRivals, idsOneToFive),
             retryColoursAre(lost, ["#78909C", "#AB47BC", "#78909C", "#78909C", "#78909C"]),
-            length(lost.lists) == 5, retryItemIdsAre(lost, [1, 2, 3]),
-            length(lost.items) == 3, retryHasTitles(lost, "Z", 1)
+            retryItemsKept(lost)
         ], titleCountChecks(busy, ["Alpha", "Zulu"], [1, 1])), [calm, busy, lost])
     }
 
@@ -136,15 +131,13 @@ module WhatIfRetryItemsCases {
     /// request id 4. [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retrySeedSizesCase() = {
         let ask = newList("Mine", "")
-        let withFiveLists = fn(rivals, items, request) =>
-            TodoHarness::contested(rivals, TodoHarness::seeded(retryFiveLists(), items), request)
-        let big = withFiveLists(twoRivals, [], ask)
-        let bigger = withFiveLists(threeRivals, [], ask)
+        let big = retryOver(retryFiveLists(), twoRivals, [], ask)
+        let bigger = retryOver(retryFiveLists(), threeRivals, [], ask)
         let gapped = TodoHarness::contested(loneRival, TodoHarness::listsOnly([
             TodoHarness::seedList(5, "Echo", "#78909C"),
             TodoHarness::seedList(7, "Delta", "#AB47BC")
         ]), ask)
-        let items = withFiveLists(loneRival, retryFourItems(), newItem(1, "Nails"))
+        let items = retryOver(retryFiveLists(), loneRival, TodoHarness::numberedItems(4), newItem(1, "Nails"))
         let bare = retryAsked(twoRivals, [], newItem(1, "Nails"))
         expect(big.settled, createdId(8))
         retryExpectGaveUp(bigger)
@@ -159,8 +152,7 @@ module WhatIfRetryItemsCases {
             retryTitlesAre(big, listConcat(fiveTitles, ["X", "Y", "Mine"])),
             retryTitlesAre(bigger, listConcat(fiveTitles, threeRivals)),
             sameSizeAndIds(big), sameSizeAndIds(bigger),
-            retryTitlesAre(gapped, ["Echo", "Delta", "Rival", "Mine"]),
-            retryIdsAre(gapped, [5, 7, 3, 4]),
+            retryStoredAs(gapped, ["Echo", "Delta", "Rival", "Mine"], [5, 7, 3, 4]),
             retryItemIdsAre(items, idsOneToFive), length(items.items) == 5,
             retryTitlesAre(items, listAppend(fiveTitles, "Rival")),
             retryIdsAre(items, [1, 2, 3, 4, 5, 6]),
@@ -177,7 +169,7 @@ module WhatIfRetryItemsCases {
     export fn retryConflictTextCase() = {
         let create = retryAsked(threeRivals, [], newList("Mine", ""))
         let rename = retryAsked(threeRivals, [], editList(1, "Chores", ""))
-        let requests = [dropList(1), GetTodos, newItem(1, "Nails"), editItem(1, "Milk", true),
+        let requests = [dropList(1), GetTodos, newItem(1, "Nails"), milkDone(true),
             itemDetail(1, 2, 3, "weekly"), dropItem(2), PurgeTodoLists]
         let reports = mapList(requests, fn(ask) => retryStandard(threeRivals, ask))
         let kinds = listConcat([create, rename], reports)
@@ -199,7 +191,7 @@ module WhatIfRetryItemsCases {
     export fn retryPaginationCase() = {
         let ask = itemQuery(1, 1, 5)
         let reply = pageReply(mapList(range(1, 6) |> toList, fn(i) => retryRow(i, "T" + toString(i))), 7, false, true)
-        let seven = retrySevenItems()
+        let seven = TodoHarness::numberedItems(7)
         let runs = retryLadderOver(TodoHarness::withItems(TodoHarness::shopping(), seven), ask)
         let calm = runs.calm
         let twice = runs.twice
@@ -208,11 +200,8 @@ module WhatIfRetryItemsCases {
         retryExpectGaveUp(lost)
         retryChecks("rivals add no items, so the committing attempt pages the seeds", [
             retryTitlesAre(calm, ["Shopping"]), retryStoreSize(calm, 1, 7),
-            retryItemIdsAre(calm, sevenItemIds),
-            !retryDoneOf(calm.items, 1),
             retryTitlesAre(twice, ["Shopping", "X", "Y"]),
-            retryIdsAre(twice, [1, 2, 3]), length(twice.items) == 7,
-            retryItemIdsAre(twice, sevenItemIds), !retryDoneOf(twice.items, 7),
+            retryIdsAre(twice, [1, 2, 3]), itemsStay([calm, twice, lost], seven),
             match twice.settled {
                 Success { value: ItemsPageView { rows, totalCount, hasPrevious, hasNext } } =>
                     length(rows) == 5 && totalCount == 7 && !hasPrevious && hasNext
@@ -222,11 +211,8 @@ module WhatIfRetryItemsCases {
                 Success { value: ItemsPageView { totalCount } } => totalCount == 7
                 Success { value: _ } | Error { message: _ } => false
             },
-            retryTitlesAre(lost, ["Shopping", "X", "Y", "Z"]),
-            retryIdsAre(lost, fourItemIds), retryStoreSize(lost, 4, 7),
-            structuralEquals(lost.items, seven),
-            retryItemIdsAre(lost, sevenItemIds),
-            retryHasTitles(lost, "Z", 1)
+            retryStoredAs(lost, ["Shopping", "X", "Y", "Z"], fourItemIds), retryStoreSize(lost, 4, 7),
+            retryItemIdsAre(lost, sevenItemIds)
         ], [calm, twice, lost])
     }
 }

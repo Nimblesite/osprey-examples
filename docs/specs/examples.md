@@ -71,7 +71,7 @@ Standalone Python and TypeScript source, including inline scripts, is prohibited
 
 ## Duplication — [REPO-DUPLICATION]
 
-The repository-wide Deslop cap lives in `.deslop.toml` and can only decrease. Share repeated implementation and test code while preserving each example's lesson and every checked scenario.
+The repository-wide Deslop cap lives in `.deslop.toml` and can only decrease. `make lint` measures with the release pinned in `scripts/install-deslop.sh` and fails when a newer Deslop is out, so CI and the editor always show the same figure. Share repeated implementation and test code while preserving each example's lesson and every checked scenario.
 
 ## The canary in osprey — [EXAMPLES-CANARY]
 
