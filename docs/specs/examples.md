@@ -48,7 +48,7 @@ Then `CI` requires every job and summarizes run duration against the 20-minute b
 
 ## Coverage gate — [EXAMPLES-COVERAGE] [COVERAGE-RATCHET]
 
-`coverage-thresholds.json` is the single source of truth for minimum line coverage of every tested example project (`cleanarch_todo`, `cms`, `graphics/base`, `projects/four_flavors`, `statefulhttp/client`, `talon/backend`, `tui`) and of `scripts/prop_assert`. Thresholds only ratchet up: `scripts/coverage.mjs --baseline` fails any PR that lowers a line-coverage threshold or drops a project relative to `origin/main`, and fails on any project below its threshold or missing report.
+`coverage-thresholds.json` is the single source of truth for minimum line coverage of every tested example project (`cleanarch_todo`, `cms`, `graphics/base`, `projects/four_flavors`, `statefulhttp/client`, `talon/backend`, `tui`) and of `scripts/prop_assert`. Thresholds only ratchet up: `scripts/coverage.mjs --baseline` fails any PR that lowers a line-coverage threshold or drops a project relative to `origin/main`, in CI and in `make test` and `make ci` alike (a release archive has no git history to compare with), and fails on any project below its threshold or missing report.
 
 ## No fake proofs — [PROOF-GUARD]
 

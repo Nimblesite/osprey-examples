@@ -4,7 +4,7 @@
 // test.sh rejects a suite that stops partway.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -133,6 +133,32 @@ test("coverage.mjs enforces thresholds, rejects unmapped files and enforces mono
       const result = runCoverage(...args);
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, expected);
+    }
+  });
+});
+
+test("the local coverage gate refuses a threshold below main's, and works without git [COVERAGE-RATCHET]", () => {
+  withTempDir("local-ratchet-", (dir) => {
+    const git = (...args) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args]);
+    const gate = () => spawnSync("make", ["-C", dir, "_coverage_check"], { encoding: "utf8" });
+    const setThreshold = (demo) => writeJson(dir, "coverage-thresholds.json", { default_threshold: 90, projects: { "src/osprey/examples/demo": demo } });
+    mkdirSync(path.join(dir, "scripts"));
+    mkdirSync(path.join(dir, "target/coverage"), { recursive: true });
+    copyFileSync(path.join(root, "Makefile"), path.join(dir, "Makefile"));
+    copyFileSync(path.join(here, "coverage.mjs"), path.join(dir, "scripts/coverage.mjs"));
+    writeJson(dir, "target/coverage/demo.json", { files: { [path.join(realpathSync(dir), "src/osprey/examples/demo/app.osp")]: { lines: { "1": 1 } } } });
+    setThreshold(95);
+    const archive = gate();
+    assert.equal(archive.status, 0, `${archive.stdout}${archive.stderr}`);
+    git("init", "--quiet");
+    git("add", "coverage-thresholds.json");
+    git("commit", "--quiet", "-m", "main");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    for (const [threshold, refused] of [[95, false], [96, false], [94, true]]) {
+      setThreshold(threshold);
+      const result = gate();
+      assert.equal(result.status !== 0, refused, `${threshold}: ${result.stdout}${result.stderr}`);
+      if (refused) assert.match(result.stderr, /threshold 94% is below baseline 95%/);
     }
   });
 });
