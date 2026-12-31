@@ -123,10 +123,15 @@ async function exchange(memory, rows) {
   }
 }
 
+/** The compiled server at the repository root, with what it has said so far. */
+function launched(bin, stderr) {
+  const server = spawn(bin, [], { cwd: root, stdio: ["ignore", "pipe", stderr] });
+  return { server, printed: capture(server.stdout) };
+}
+
 /** A second server while the first holds the port says why on one line and exits 1. */
 async function refused(memory, bin) {
-  const second = spawn(bin, [], { cwd: root, stdio: ["ignore", "pipe", "ignore"] });
-  const said = capture(second.stdout);
+  const { server: second, printed: said } = launched(bin, "ignore");
   try {
     const ended = await once(second, "close", { signal: AbortSignal.timeout(10_000) });
     assert.deepEqual(ended, [1, null], `[${memory}] exit of a second server on port ${PORT}`);
@@ -154,8 +159,7 @@ async function journey(memory, bin, server, printed) {
 async function runMemory(memory) {
   clean();
   const bin = binaryFor(memory);
-  const server = spawn(bin, [], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
-  const printed = capture(server.stdout);
+  const { server, printed } = launched(bin, "pipe");
   const closed = once(server, "close");
   try {
     await journey(memory, bin, server, printed);

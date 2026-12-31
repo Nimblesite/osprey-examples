@@ -10,7 +10,7 @@ module PipelineCases {
     /// LoggingBehaviour writes one structured line naming the request and
     /// the user, before the use case runs.
     export fn loggingCase() = {
-        let heard = logged(0, TodoHarness::empty(), newList("Shopping", ""))
+        let heard = loggedShopping(TodoHarness::empty())
         oneInfo("one info line", heard)
         checkAll("the line names request and user", [
             contains(firstLine(heard.lines), "CreateTodoListCommand"),
@@ -22,7 +22,7 @@ module PipelineCases {
     /// passes every fault through untouched — expected 4xx faults are not
     /// logged as errors, the conflict is.
     export fn rescueCase() = {
-        let clash = logged(0, TodoHarness::shopping(), newList("Shopping", ""))
+        let clash = loggedShopping(TodoHarness::shopping())
         oneInfo("validation faults pass without an error line", clash)
         let missing = logged(0, TodoHarness::empty(), dropList(9))
         oneInfo("not-found faults pass without an error line", missing)
@@ -61,6 +61,9 @@ fn warned(label, report, texts) = TodoHarness::holds(label, listConcat([length(r
     mapList(texts, fn(text) => contains(lineAt(report.lines, 1), text))))
 
 fn logged(step, seeds, ask) = TodoHarness::witnessed(TodoHarness::admin(), step, seeds, ask)
+
+/// Creating "Shopping" over `seeds`.
+fn loggedShopping(seeds) = logged(0, seeds, newList("Shopping", ""))
 
 /// The first captured line, or "".
 fn firstLine(lines) = listGet(lines, 0) ?: ""

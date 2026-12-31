@@ -68,10 +68,10 @@ module TuiTests {
             expect(Browser::nextSel(3, 9, key), 3)
             expect(Browser::nextSel(0, 1, key), 0)
         })
-        expect(Browser::nextSel(0, 9, "Up"), 0)
-        expect(Browser::nextSel(8, 9, "Down"), 8)
-        expect(Browser::nextSel(3, 9, "k"), 2)
-        expect(Browser::nextSel(3, 9, "j"), 4)
+        forEachList([
+            { from: 0, key: "Up", to: 0 }, { from: 8, key: "Down", to: 8 },
+            { from: 3, key: "k", to: 2 }, { from: 3, key: "j", to: 4 }
+        ], fn(move) => expect(Browser::nextSel(move.from, 9, move.key), move.to))
     }
 
     export fn errorPathsJourneyCase() = {

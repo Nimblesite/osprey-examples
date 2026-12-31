@@ -65,14 +65,15 @@ module WhatIfCases {
     export fn whichFixesWorkCase() = {
         let seeds = TodoHarness::pairLists()
         let admin = TodoHarness::admin()
-        let hopeless = fixing(admin, seeds, newList(retryWide(201), "#HotPink"))
+        let created = fn(title, colour) => fixing(admin, seeds, newList(title, colour))
+        let hopeless = created(retryWide(201), "#HotPink")
         let both = faults([longTitleProblem, hotPinkProblem])
         expect(hopeless.settled, [
             both, both, faults([hotPinkProblem]), longTitleFault()
         ])
-        let fixable = fixing(admin, seeds, newList(retryWide(201), "#AB47BC"))
+        let fixable = created(retryWide(201), "#AB47BC")
         expect(fixable.settled, fixOnlyCut(createdId(3)))
-        let padded = fixing(admin, seeds, newList("  Shopping  ", ""))
+        let padded = created("  Shopping  ", "")
         expect(padded.settled, fixOnlyTrim(createdId(3), uniqueTitleError()))
         checkAll("four runs each, and no run's list is kept", [
             hopeless.readings == 9,

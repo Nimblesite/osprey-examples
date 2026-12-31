@@ -29,10 +29,10 @@ fn wideBoundary(count, last, hasNext, colour) = {
                 wideOrder(answers, count, 1, 6, 10),
                 wideOrder(answers, count, 2, 1, 10),
                 wideOrder(answers, count, 3, 1, last),
-                planRowIs(answers, 0, 0, itemView(count, retryWide(1), false)),
-                planRowIs(answers, 1, 4, itemView(satSub(count, 9), retryWide(10), false)),
-                planRowIs(answers, 2, 9, itemView(satSub(count, 9), retryWide(10), false)),
-                planRowIs(answers, 3, satSub(last, 1), itemView(satAdd(satSub(count, last), 1), retryWide(last), false))
+                planRowIs(answers, 0, 0, planWideRow(count, 1)),
+                planRowIs(answers, 1, 4, planWideRow(count, 10)),
+                planRowIs(answers, 2, 9, planWideRow(count, 10)),
+                planRowIs(answers, 3, satSub(last, 1), planWideRow(count, last))
         ])
     answers
 }
@@ -67,19 +67,15 @@ module WhatIfPlanListsCases {
         ])
         TodoHarness::holds("three asks, one list each; every ask sees the same untouched store", listConcat(planVitals([one, two, three]), [
             length(seeds) == 15,
-            planTotal(one.settled, 0) == 4, planTotal(two.settled, 0) == 5, planTotal(three.settled, 0) == 6,
-            planCount(one.settled, 0) == 4, planCount(one.settled, 1) == 0,
-            planCount(two.settled, 0) == 5, planCount(two.settled, 1) == 0,
-            planCount(three.settled, 0) == 5, planCount(three.settled, 1) == 1, planCount(three.settled, 3) == 6,
-            planFlags(one.settled, 1, true, false), planFlags(two.settled, 1, true, false),
-            planFlags(three.settled, 0, false, true), planFlags(three.settled, 1, true, false), planFlags(three.settled, 3, false, false),
+            planShaped(one.settled, 4, [4, 0, 4, 4], nextNone),
+            planShaped(two.settled, 5, [5, 0, 5, 5], nextNone),
+            planShaped(three.settled, 6, [5, 1, 6, 6], nextFirstOnly),
             planTitlesAre(one, 0, ["a1", "a2", "a3", "a4"]),
             planTitlesAre(two, 0, ["b1", "b2", "b3", "b4", "b5"]),
             planTitlesAre(three, 1, ["c6"]),
             planRowIs(one.settled, 0, 2, itemView(2, "a3", true)), planRowIs(two.settled, 0, 3, itemView(3, "b4", true)),
             planRowIs(three.settled, 1, 0, itemView(4, "c6", true)),
-            structuralEquals(one.items, seeds), structuralEquals(two.items, seeds), structuralEquals(three.items, seeds),
-            structuralEquals(one.lists, lists), structuralEquals(three.lists, lists)
+            itemsStay([one, two, three], seeds), listsStay([one, two, three], lists)
         ]))
     }
 
@@ -92,10 +88,8 @@ module WhatIfPlanListsCases {
     /// The widest row falls beyond all four branches, leaving a next page.
     export fn planWide51Case() = {
         let answers = wideBoundary(51, 50, true, "#78909C")
-        checkAll("the widest row sorts past the first 50 titles", [
-            listContains(planIds(answers, 3), 1) == false,
-            listContains(planIds(answers, 0), 1) == false
-        ])
+        TodoHarness::holds("the widest row sorts past the first 50 titles",
+            mapList([0, 1, 2, 3], fn(branch) => !listContains(planIds(answers, branch), 1)))
     }
 
     /// [EXAMPLE-CLEANARCH-INV-ONESHOT] the anonymous party plans pages too: the
@@ -112,7 +106,7 @@ module WhatIfPlanListsCases {
         let idBranches = mapList([0, 2], fn(at) => planIdBranch(at, [2, 4, 3, 1]))
         let storeChecks = [
             planStored(plan, seeds, ["p4", "p1", "p3", "p2"]),
-            structuralEquals(planStoredDones(plan.items), [false, false, false, true]),
+            planDonesAre(plan, [false, false, false, true]),
             structuralEquals(plan.lists, store.lists)
         ]
         checkWholePlan(plan, rows, "no sign-in needed to plan pages; four answers, store untouched", anonymousTitles,

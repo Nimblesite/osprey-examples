@@ -1,7 +1,7 @@
 # Deslop duplication gate (https://deslop.live/docs/for-ai/): `make lint` fails above this ceiling, which only goes down.
-# 2026-12-31: 2.69% (309 / 11502 LOC) on Deslop 0.54.0, in CI and in the editor.
+# 2026-12-31: 1.86% (214 / 11499 LOC) on Deslop 0.54.0, in CI and in the editor.
 [threshold]
-max_duplication_percent = 2.7
+max_duplication_percent = 2.0
 
 # Registry copies are not ours; the foreign AST models are generated from their compilers.
 [defaults]

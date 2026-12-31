@@ -67,25 +67,27 @@ fn retryItems() = authzThreeItems()
 /// Five lists titled "L1".."L5", so new list ids start at 6.
 fn retryFiveLists() = TodoHarness::listsFrom(1, TodoHarness::numbered("L", 5), "#78909C")
 
-/// The stored list titles, ids and colours, and item ids, in stored order.
-fn retryIds(lists) = mapList(lists, fn(list) => list.id)
-fn retryColours(lists) = mapList(lists, fn(list) => list.colour)
+/// The stored item ids, in stored order.
 fn retryItemIds(items) = mapList(items, fn(item) => item.id)
 
+/// `pick` of each stored row is exactly `expected`, in stored order.
+fn storedAre(rows, pick, expected) = structuralEquals(mapList(rows, pick), expected)
+
 /// A run's stored list titles / ids / colours and item ids, in stored order.
-fn retryTitlesAre(run, titles) = structuralEquals(authzTitlesOf(run.lists), titles)
-fn retryIdsAre(run, ids) = structuralEquals(retryIds(run.lists), ids)
+fn retryTitlesAre(run, titles) = storedAre(run.lists, fn(list) => list.title, titles)
+fn retryIdsAre(run, ids) = storedAre(run.lists, fn(list) => list.id, ids)
 
 /// A run's stored titles and ids together, in stored order.
 fn retryStoredAs(run, titles, ids) = retryTitlesAre(run, titles) && retryIdsAre(run, ids)
-fn retryColoursAre(run, colours) = structuralEquals(retryColours(run.lists), colours)
-fn retryItemIdsAre(run, ids) = structuralEquals(retryItemIds(run.items), ids)
+fn retryColoursAre(run, colours) = storedAre(run.lists, fn(list) => list.colour, colours)
+fn retryItemIdsAre(run, ids) = storedAre(run.items, fn(item) => item.id, ids)
 
 /// The run's stored list and item counts.
 fn retryStoreSize(run, lists, items) = length(run.lists) == lists && length(run.items) == items
 
 /// A contested `ask` over the two seeded lists and `items`.
-fn retryAsked(rivals, items, ask) = TodoHarness::contested(rivals, TodoHarness::seeded(retryLists(), items), ask)
+fn retryAsked(rivals, items, ask) = retryOver(retryLists(), rivals, items, ask)
+fn retryOver(lists, rivals, items, ask) = TodoHarness::contested(rivals, TodoHarness::seeded(lists, items), ask)
 
 fn retryStandard(rivals, ask) = retryAsked(rivals, retryItems(), ask)
 
@@ -241,18 +243,13 @@ module WhatIfRetryCases {
             settledId(twoDup, 3)
         ])
         forEachList([triple, mixed, fourDup], retryExpectGaveUp)
-        let duplicates = listConcat(titleCountChecks(mixed, ["A", "B"], [2, 1]), titleCountChecks(fourDup, ["A", "B"], [2, 1]))
         TodoHarness::holds("every queued rival wins one commit and lands once, in queue order", listConcat([
             retryStoredAs(pair, ["Rival", "Rival", "Mine"], firstThreeIds),
-            retryHasTitles(pair, "Rival", 2), length(pair.lists) == 3,
-            retryTitlesAre(twoDup, ["A", "A", "Mine"]), retryHasTitles(twoDup, "A", 2),
+            retryStoredAs(twoDup, ["A", "A", "Mine"], firstThreeIds),
             retryStoredAs(triple, ["A", "A", "A"], firstThreeIds),
-            retryHasTitles(triple, "A", 3),
             retryStoredAs(mixed, alternatingRivals, firstThreeIds),
-            retryTitlesAre(fourDup, alternatingRivals),
-            noEvents(pair), noEvents(triple),
-            noEvents(mixed), noEvents(fourDup)
-        ], listConcat(duplicates, retryReadsThree([pair, twoDup, triple, mixed, fourDup]))))
+            retryStoredAs(fourDup, alternatingRivals, firstThreeIds)
+        ], retryCalm([pair, twoDup, triple, mixed, fourDup])))
     }
 
     /// Validation re-runs on every fresh snapshot: a rival named like the
@@ -281,7 +278,7 @@ module WhatIfRetryCases {
         let refused = [badColour, tooLong, empty]
         retryChecks("the landed rival collides on the retry; a refused attempt burns no rival", [
             retryStoredAs(rival, ["Shopping", "Banking", "Mine"], firstThreeIds),
-            retryTitlesAre(twinRivals, ["Shopping", "Banking", "Mine"]), retryHasTitles(twinRivals, "Mine", 1),
+            retryStoredAs(twinRivals, ["Shopping", "Banking", "Mine"], firstThreeIds),
             retryStoredAs(badColour, seedTitles, firstTwoIds),
             length(badColour.lists) == 2,
             retryTitlesAre(tooLong, seedTitles),
@@ -369,17 +366,18 @@ module WhatIfRetryCases {
     export fn retryCompleteItemCase() = {
         let ask = milkDone(true)
         let seeds = retryItems()
-        let none = retryAsked([], seeds, ask)
-        let one = retryAsked(loneRival, seeds, ask)
-        let two = retryAsked(twoNamedRivals, seeds, ask)
-        let bread = retryAsked(loneRival, seeds, editItem(2, "Bread", true))
+        let against = fn(rivals) => retryStandard(rivals, ask)
+        let none = against([])
+        let one = against(loneRival)
+        let two = against(twoNamedRivals)
+        let bread = retryStandard(loneRival, editItem(2, "Bread", true))
         retryExpectUpdated(none)
         retryExpectUpdated(one)
         retryExpectUpdated(two)
         retryExpectUpdated(bread)
-        let three = retryAsked(namedRivals, seeds, ask)
-        let four = retryAsked(fourNamedRivals, seeds, ask)
-        let five = retryAsked(fiveNamedRivals, seeds, ask)
+        let three = against(namedRivals)
+        let four = against(fourNamedRivals)
+        let five = against(fiveNamedRivals)
         forEachList([three, four, five], retryExpectGaveUp)
         expectCompleted(two, 1, 1, "Milk")
         expectCompleted(bread, 2, 1, "Bread")
@@ -390,7 +388,7 @@ module WhatIfRetryCases {
             !retryDoneOf(three.items, 1), !retryDoneOf(four.items, 1), !retryDoneOf(five.items, 1),
             length(none.events) == 1, length(one.events) == 1, length(two.events) == 1,
             length(bread.events) == 1,
-            structuralEquals(three.items, seeds), structuralEquals(five.items, seeds),
+            itemsStay(exhausted, seeds),
             retryItemIdsAre(two, [2, 3, 1]),
             retryStoredAs(five, listConcat(seedTitles, namedRivals), idsOneToFive), length(five.lists) == 5
         ], listConcat(retryQuiet(exhausted),
@@ -426,7 +424,7 @@ module WhatIfRetryCases {
             retryItemsKept(empty), retryItemsKept(long),
             retryStoredAs(missing, seedTitles, firstTwoIds),
             retryTitlesAre(empty, seedTitles),
-            retryItemIdsAre(keep, [2, 3, 1]), length(keep.items) == 3, length(undo.items) == 3
+            retryItemIdsAre(keep, [2, 3, 1]), retryItemIdsAre(undo, [2, 3, 1])
         ], [keep, undo, rename, missing, empty, long])
     }
 }

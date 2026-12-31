@@ -9,15 +9,19 @@ import prop::Prop
 module PropertyCases
     cfg () = Prop::Config(trials = 150, seed = 11, streamBytes = 192, shrinkBudget = 250, budgetMs = 0)
 
-    expectPassed (label, outcome) = match outcome
-        Prop::Passed _ => Pass
-        Prop::Vacuous _ => Fail(reason = "${label}: vacuous property")
-        Prop::Falsified c => Fail(reason = "${label}: falsified at ${c.witness}")
+    (** What a property run came to: "passed", "vacuous", or "falsified at" its witness. *)
+    told outcome = match outcome
+        Prop::Passed _ => "passed"
+        Prop::Vacuous _ => "vacuous"
+        Prop::Falsified c => "falsified at ${c.witness}"
 
-    expectFalsified (label, outcome) = match outcome
-        Prop::Falsified _ => Pass
-        Prop::Passed _ => Fail(reason = "${label}: planted bug was not caught")
-        Prop::Vacuous _ => Fail(reason = "${label}: vacuous property")
+    expectOutcome (label, wanted, outcome) =
+        got = told outcome
+        match startsWith got wanted
+            true => Pass
+            false => Fail(reason = "${label}: expected ${wanted}, got ${got}")
+
+    expectPassed (label, outcome) = expectOutcome (label, "passed", outcome)
 
     both (first, second) = match first
         Pass => second
@@ -98,17 +102,19 @@ module PropertyCases
             true => next
             false => st
 
+    signs (a, b, credited, debited) = LedgerState(a = a, b = b, credited = credited, debited = debited)
+
     applyOp (st, op) = match op
-        DepositA amt => post (st, amt, LedgerState(a = 1, b = 0, credited = 1, debited = 0))
-        DepositB amt => post (st, amt, LedgerState(a = 0, b = 1, credited = 1, debited = 0))
-        DebitA amt => post (st, amt, LedgerState(a = -1, b = 0, credited = 0, debited = 1))
-        TransferAB amt => post (st, amt, LedgerState(a = -1, b = 1, credited = 0, debited = 0))
-        TransferBA amt => post (st, amt, LedgerState(a = 1, b = -1, credited = 0, debited = 0))
+        DepositA amt => post (st, amt, signs (1, 0, 1, 0))
+        DepositB amt => post (st, amt, signs (0, 1, 1, 0))
+        DebitA amt => post (st, amt, signs (-1, 0, 0, 1))
+        TransferAB amt => post (st, amt, signs (-1, 1, 0, 0))
+        TransferBA amt => post (st, amt, signs (1, -1, 0, 0))
 
     (** The planted bug: a covered transfer lands without leaving its source. *)
     buggyTransfer (st, op) = match op
         TransferAB amt => match st.a >= amt
-            true => post (st, amt, LedgerState(a = 0, b = 1, credited = 0, debited = 0))
+            true => post (st, amt, signs (0, 1, 0, 0))
             false => st
         _ => applyOp (st, op)
 
@@ -136,5 +142,5 @@ module PropertyCases
         modelled = \step => Prop::checkModel (cfg (), 12, init, init, opGen (), applyOp, step,
             \(m, s) => m.a == s.a && m.b == s.b && conservesMoney (1500, s), showOp)
         ok = expectPassed ("bank ledger conserves money and prevents overdrafts", modelled applyOp)
-        planted = expectFalsified ("planted bug: transfer that creates money is caught", modelled buggyTransfer)
+        planted = expectOutcome ("planted bug: transfer that creates money is caught", "falsified at", modelled buggyTransfer)
         both (ok, planted)

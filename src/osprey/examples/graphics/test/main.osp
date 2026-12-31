@@ -34,8 +34,9 @@ module SceneMathTests {
     export fn sampleCase() = {
         let wave = SceneMath::oscillation({ period: 4000, centre: 100, amplitude: 50 }, 0)
         expect(mapList([0, 1000, 2000, 3000, 4000], fn(t) => at(wave, t)), [100, 150, 100, 50, 100])
-        expect(mapList([0, 1000, 5000], fn(t) => at(Turn { period: 4000, wrapped: true }, t)), [0, 1024, 1024])
-        expect(mapList([0, 1000, 5000], fn(t) => at(Turn { period: 4000, wrapped: false }, t)), [0, 1024, 5120])
+        let turned = fn(wrapped) => mapList([0, 1000, 5000], fn(t) => at(Turn { period: 4000, wrapped: wrapped }, t))
+        expect(turned(true), [0, 1024, 1024])
+        expect(turned(false), [0, 1024, 5120])
     }
 
     export fn motionCase() = {

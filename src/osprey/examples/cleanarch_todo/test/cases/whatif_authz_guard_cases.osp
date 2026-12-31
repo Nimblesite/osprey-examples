@@ -55,7 +55,7 @@ module WhatIfAuthzGuardCases {
             pageScenario(TodoHarness::anonymous(), 1, 1, 50)
         ])
         let seeds = authzSevenItems()
-        let empty = authzAsAdmin(authzTwoLists(), seeds, itemQuery(2, 1, 5))
+        let empty = authzProbed(TodoHarness::admin(), authzTwoLists(), seeds, itemQuery(2, 1, 5))
         // List 2 holds no items: every branch answers an empty page, totalCount 0, hasPrevious false, hasNext false.
         expect(empty.settled, authzAllBranches(authzPageView(2, seeds, 1, 5)))
         checkAll("an empty list plans the same empty page three times", [
@@ -83,10 +83,10 @@ module WhatIfAuthzGuardCases {
     /// answers how many lists went: 0, 1, 2 and 5 seeds answer exactly that
     /// count in the administrator branch only, and the drop is undone.
     export fn whoMayPurgeCountsCase() = {
-        let bare = authzAsAnonymous([], [], PurgeTodoLists)
-        let solo = authzAsUser(authzOneList(), [], PurgeTodoLists)
+        let bare = authzProbed(TodoHarness::anonymous(), [], [], PurgeTodoLists)
+        let solo = authzProbed(TodoHarness::user(), authzOneList(), [], PurgeTodoLists)
         let pair = authzAcrossPair(TodoHarness::admin(), PurgeTodoLists)
-        let five = authzAsAnonymous(authzFiveLists(), [], PurgeTodoLists)
+        let five = authzProbed(TodoHarness::anonymous(), authzFiveLists(), [], PurgeTodoLists)
         // Anonymous breaks sign-in first, the user breaks the Administrator role, and the administrator purges
         // exactly length(lists) lists: 0, 1, 2 and 5.
         TodoHarness::settledAs([
@@ -119,17 +119,14 @@ module WhatIfAuthzGuardCases {
         let again = authzAcrossPair(TodoHarness::admin(), PurgeTodoLists)
         // The same question from another start principal: the identical three answers, branch for branch.
         expect(again.settled, probe.settled)
-        let five = authzAsAnonymous(authzFiveLists(), [], PurgeTodoLists)
+        let five = authzProbed(TodoHarness::anonymous(), authzFiveLists(), [], PurgeTodoLists)
         // The ladder is store-independent: only the count follows the seeds.
         expect(five.settled, guardPurgeLadder(5))
         authzChecks("three runs: exact branch texts, rows restored, events empty [EXAMPLE-CLEANARCH-INV-ONESHOT]", [probe, again, five], [
             answeredThree(probe), answeredThree(again), answeredThree(five),
             authzListsKept(probe),
-            authzItemsKept(probe),
-            authzItemsKept(again),
-            structuralEquals(five.items, []),
-            authzCitiesKept(five),
-            noEvents(probe), noEvents(again), noEvents(five),
+            itemsStay([probe, again], authzThreeItems()), itemsStay([five], []),
+            authzCitiesKept(five), quietRuns([probe, again, five]),
             structuralEquals(authzBranchTexts(probe), purgeTexts(2)),
             structuralEquals(authzBranchTexts(five), purgeTexts(5))
         ])
