@@ -69,7 +69,7 @@ Nodes and lines per feature (lines of each `.td`, so the five are counted the sa
 | Resource scopes |  | 2 / 9 |  | 1 / 7 |  |
 | Metaprogramming |  | 1 / 6 | 3 / 6 | 34 / 148 | 54 / 247 |
 | Unsafe and low-level code |  |  |  | 21 / 72 | 23 / 133 |
-| Documentation and markup | 3 / 24 |  | 100 / 557 | 39 / 199 | 1 / 1 |
+| Documentation and markup | 3 / 26 |  | 100 / 557 | 39 / 199 | 1 / 1 |
 | Tree plumbing | 7 / 15 | 3 / 20 | 71 / 474 | 10 / 181 | 26 / 71 |
 <!-- features:end -->
 
@@ -117,7 +117,7 @@ These came from the real compilers, not from reading the definitions:
 <!-- stats:begin -->
 | AST | type | union | union variants | alias | lines | fields | Option fields | List fields |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Osprey | 25 | 16 | 87 | 1 | 436 | 259 | 27% | 22% |
+| Osprey | 25 | 16 | 87 | 1 | 438 | 261 | 28% | 21% |
 | Python | 8 | 12 | 106 | 1 | 416 | 198 | 22% | 37% |
 | TypeScript | 209 | 160 | 766 | 9 | 2138 | 1309 | 20% | 6% |
 | C# | 250 | 89 | 541 | 1 | 1823 | 896 | 20% | 18% |
