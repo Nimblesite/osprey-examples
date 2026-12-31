@@ -57,8 +57,11 @@ _test_cached:
 	$(RM) target/coverage
 	FAIL_FAST=1 OSPREY_COVERAGE_DIR="$(abspath target/coverage)" scripts/test.sh --run-cached "$(_osprey)" $(ONLY)
 
+# Like CI, refuses a threshold below origin/main's [COVERAGE-RATCHET]. A release archive has no git, so no baseline.
 _coverage_check:
-	node scripts/coverage.mjs $(if $(BASELINE),--baseline "$(BASELINE)",) . target/coverage/*.json
+	@base="$(BASELINE)"; main=target/main-thresholds.json; \
+	if [ -z "$$base" ] && git show origin/main:./coverage-thresholds.json > "$$main" 2>/dev/null; then base="$$main"; fi; \
+	node scripts/coverage.mjs $${base:+--baseline "$$base"} . target/coverage/*.json
 
 # Regenerate the four foreign AST models from each language's compiler, then build the map.
 _ast-compare: setup
